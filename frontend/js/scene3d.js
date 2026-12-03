@@ -144,7 +144,7 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   }
 
   // ------------------------------------------------------------------ rendu : occlusion ambiante, halo des lumières, tons filmiques
-  const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tactile ? 2 : 4 });
+  const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tactile || devicePixelRatio >= 1.75 ? 2 : 4 });   // écran dense : deux échantillons suffisent, et l'image reste fine
   const composer = new EffectComposer(renderer, cible);
   composer.addPass(new RenderPass(scene, camera));
   const gtao = tactile ? null : new GTAOPass(scene, camera, 1, 1);
@@ -159,6 +159,7 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     composer.addPass(montrerVille(true));
   }
   const halo = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.55, 1.0);
+  { const regler = halo.setSize.bind(halo); halo.setSize = (l, h) => regler(l / 2, h / 2); }   // un halo est flou : moitié moins de pixels lui suffisent
   composer.addPass(halo);
   composer.addPass(new OutputPass());
 
@@ -279,7 +280,9 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   let ville = null, ouverture = null;
   /** Charge la ville (une seule fois) et l'ajoute à la scène ; V = data/ville/ville.json, source = geo.photo de projet.json. */
   function ouvrirVille(V, source) {
-    ouverture ||= import('./ville.js').then(({ creerVille }) => creerVille(V, { tactile, lueur: matieres.lueur, temps: matieres.temps, source, anisotropie: Math.min(tactile ? 4 : 16, renderer.capabilities.getMaxAnisotropy()) })).then((v) => {
+    const voiture = maillages(gModeles.scene.getObjectByName('Voiture_Blanche')).map((o) => ({ geometry: o.geometry, material: matieres.pour(o.material), teinte: /carrosserie/.test(o.material.name) }));
+    const exclu = (x, z) => x > -46 && x < 160 && Math.abs(z) < 47.5;                // dans ses murs, le domaine a ses propres plantes
+    ouverture ||= import('./ville.js').then(({ creerVille }) => creerVille(V, { tactile, lueur: matieres.lueur, temps: matieres.temps, nuages: ciel.uniformes.uNuages, source, voiture, exclu, anisotropie: Math.min(tactile ? 4 : 16, renderer.capabilities.getMaxAnisotropy()) })).then((v) => {
       ville = v; scene.add(v.groupe);
       if (v.photo) scene.add(v.photo.groupe);
       Object.assign(controles, { maxDistance: 45000, maxTargetRadius: 17000 });      // on peut reculer jusqu'à voir toute la ville, sans la quitter
@@ -398,7 +401,8 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     if (projete.z > 1 || projete.z < -1) return null;
     return [(projete.x + 1) / 2 * canvas.clientWidth, (1 - projete.y) / 2 * canvas.clientHeight];
   }
-  let enPause = false, lenteur = 0, images = 0, fenetres = 0, lentes = 0, fige = false;
+  let enPause = false, lenteur = 0, images = 0, fenetres = 0, lentes = 0, fige = false, allege = false;
+  const plancher = Math.min(ratio, tactile ? 1 : 1.5);   // sur un écran dense, en dessous de 1,5 la photo du sol devient floue
   const marge = { droite: 0, bas: 0, haut: 0, x: 0, y: 0 };
   function image(instant, vr, pas) {
     const dt = pas ?? Math.min(horloge.getDelta(), 0.1);
@@ -422,14 +426,14 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     controles.update();
     // de haut, la brume s'éclaircit et la vue porte loin : on passe du jardin à la ville entière sans rupture
     const h = Math.max(camera.position.y, 1);
-    scene.fog.density = THREE.MathUtils.clamp(0.12 / h, 1.2e-5, ville && ville.sousPhoto() ? 0.0008 : 0.0017);   // sur la photo aérienne, la vue porte plus loin
+    scene.fog.density = THREE.MathUtils.clamp(0.12 / h, 1.2e-5, ville && ville.sousPhoto() ? 0.0003 : 0.0017);   // sur la photo aérienne, la vue porte loin : un simple voile vers l'horizon
     const pres = THREE.MathUtils.clamp((h - 70) * 0.35, 0.4, 5000);                   // rien n'est plus près : la profondeur reste précise à toutes les échelles
-    if (Math.abs(pres - camera.near) > camera.near * 0.03) { camera.near = pres; camera.far = THREE.MathUtils.clamp(5000 + 20 * h, 5000, 340000); camera.updateProjectionMatrix(); }
+    if (Math.abs(pres - camera.near) > camera.near * 0.03) { camera.near = pres; camera.far = THREE.MathUtils.clamp(9000 + 20 * h, 9000, 340000); camera.updateProjectionMatrix(); }
     controles.screenSpacePanning = h < 150;                                           // de haut, on fait glisser la carte à plat
-    if (gtao) gtao.enabled = h < 400;
+    if (gtao) gtao.enabled = h < 400 && !allege;
     vegetal.visible = h < 3000;
     if (ville) {
-      ville.image(camera, renderer.domElement.height, scene.fog.density);
+      ville.image(camera, renderer.domElement.height, scene.fog.density, dt, controles.target);
       // sous la photo aérienne, la terre calculée descend : elle ne reste visible qu'au-delà, vers l'horizon
       const bas = ville.sousPhoto() ? -40 : -0.06;
       if (terres[0].position.y !== bas) for (const t of terres) t.position.y = bas;
@@ -442,11 +446,16 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     }
     composer.render(dt);
     ecoute.image();
-    // écran trop lent : on baisse la finesse plutôt que la fluidité
+    // écran trop lent (moins de 26 images par seconde) : on allège — d'abord l'occlusion ambiante, puis la finesse, sans jamais descendre jusqu'au flou
     lenteur += dt; images++;
-    if (images === 45) {   // trois mesures lentes de suite ; les premières images compilent les shaders et ne comptent pas
-      lentes = ++fenetres > 4 && lenteur / images > 1 / 30 ? lentes + 1 : 0;
-      if (lentes >= 3 && ratio > 1 && !fige) { ratio = Math.max(1, ratio - 0.25); lentes = 0; taille(); }
+    if (images === 45) {   // trois mesures lentes de suite ; les premières images compilent les shaders, et les tuiles de photo qui arrivent ne comptent pas
+      const charge = ville && ville.photo && ville.photo.etat().enCours > 0;
+      lentes = ++fenetres > 4 && !charge && lenteur / images > 1 / 26 ? lentes + 1 : 0;
+      if (lentes >= 3 && !fige) {
+        lentes = 0;
+        if (gtao && !allege) allege = true;
+        else if (ratio > plancher) { ratio = Math.max(plancher, ratio - 0.25); taille(); }
+      }
       lenteur = images = 0;
     }
   }

@@ -1,9 +1,11 @@
-/* Les Jardins d’Assiya — Marrakech autour du domaine : le sol en photo aérienne (photo.js), l'éclairage des rues le soir
- * et les trajets d'accès. Rues, sols et trajets : données OpenStreetMap préparées par outils/carte-marrakech.js
- * (« npm run ville »), déjà dans le repère de la scène. Si la photo n'arrive pas, la carte dessinée (sols et rues) la remplace. */
+/* Les Jardins d’Assiya — Marrakech autour du domaine : le sol en photo aérienne (photo.js), les arbres en relief et la
+ * circulation (decor.js), l'éclairage des rues le soir et les trajets d'accès. Rues, sols et trajets : données
+ * OpenStreetMap préparées par outils/carte-marrakech.js (« npm run ville »), déjà dans le repère de la scène.
+ * Si la photo n'arrive pas, la carte dessinée (sols et rues) la remplace. */
 import * as THREE from '../vendor/three/three.module.min.js';
 import { retoucher } from './matieres.js';
 import { creerPhoto } from './photo.js';
+import { creerArbres, creerTrafic } from './decor.js';
 
 const lin = (hex) => new THREE.Color(hex);     // teintes écrites en sRGB, converties pour le rendu
 
@@ -106,14 +108,25 @@ function geometrieRuban(s) {
 const BRUIT = /* glsl */`
   float hz(vec2 p) { p = fract(mod(p, 251.0) * vec2(0.1234, 0.4562)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float bz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hz(i), hz(i + vec2(1.0, 0.0)), f.x), mix(hz(i + vec2(0.0, 1.0)), hz(i + vec2(1.0, 1.0)), f.x), f.y); }`;
+// L'ombre des nuages qui passent, la même sur la photo et sur les arbres. Elle s'efface près du domaine, dont les matières ne la reçoivent pas.
+const NUAGES = /* glsl */`
+  uniform float uTemps;
+  uniform float uOmbre;
+  float ombreNuages(vec2 p) {
+    vec2 q = p * 0.0011 + uTemps * vec2(0.011, 0.004);
+    float n = 0.55 * bz(q) + 0.3 * bz(q * 2.1 + 7.3) + 0.15 * bz(q * 4.7 + 2.9);
+    return 1.0 - uOmbre * smoothstep(0.5, 0.68, n) * smoothstep(350.0, 1100.0, length(p - vec2(60.0, 0.0)));
+  }`;
 const A_PLAT = (s) => s.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');   // tout est posé au sol : pas besoin de normales dans le fichier
 
 /** Construit la ville. V = data/ville/ville.json ; lueur et temps = les réglages partagés des matières du domaine ;
- *  source = geo.photo de projet.json (la photo aérienne), ou rien pour s'en passer. */
-export async function creerVille(V, { tactile = false, lueur = { value: 0 }, temps = { value: 0 }, source = null, anisotropie = 1 } = {}) {
+ *  source = geo.photo de projet.json (la photo aérienne), ou rien pour s'en passer ; nuages = la part de ciel couverte ;
+ *  voiture = les maillages d'une voiture (voir creerTrafic) ; exclu(x, z) = vrai là où aucun arbre ne doit être planté. */
+export async function creerVille(V, { tactile = false, lueur = { value: 0 }, temps = { value: 0 }, source = null, anisotropie = 1, nuages = { value: 0 }, voiture = null, exclu } = {}) {
   const lire = (f) => fetch(`data/ville/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); });
   const [tLignes, tSols] = await Promise.all([lire(V.lignes.fichier), lire(V.surfaces.fichier)]);
-  const photo = source && V.geo ? creerPhoto(source, V.geo, { tactile, anisotropie, bruit: BRUIT }) : null;
+  const ombre = { value: 0 }, partage = { glsl: BRUIT + NUAGES, uniformes: { uTemps: temps, uOmbre: ombre } };
+  const photo = source && V.geo ? creerPhoto(source, V.geo, { tactile, anisotropie, ...partage, arbres: creerArbres({ tactile, temps, ...partage, exclu }) }) : null;
   const sousPhoto = { value: 0 };      // 1 quand la photo couvre le sol : la carte dessinée s'efface, les rues ne gardent que leur éclairage du soir
   const groupe = new THREE.Group();
   groupe.name = 'Marrakech';
@@ -123,7 +136,7 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
   const poser = (g, m, rang) => { const o = new THREE.Mesh(g, m); o.renderOrder = rang; o.frustumCulled = false; o.matrixAutoUpdate = false; groupe.add(o); return o; };
 
   // ------------------------------------------------------------------ sols : quartiers, cultures, vergers, jardins, eau
-  let sols, voies;
+  let sols, voies, trafic = null;
   {
     const pos = [], coul = [], genres = [], idx = [], c = new THREE.Color();
     for (const { genre, pts } of contours(tSols, V.centre, V.unite)) {
@@ -184,11 +197,14 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
           vTrait = vec2(max(l.w, min(1.0, l.x / max(mini, 1e-5))), l.z);       // plus fine qu'un pixel : le trait pâlit au lieu de scintiller
         }`);
       sh.fragmentShader = 'uniform float uLueur;\nuniform float uPhoto;\nvarying vec3 vTeinte;\nvarying vec2 vTrait;\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', 'diffuseColor = vec4(vTeinte, vTrait.x * mix(1.0, uLueur, uPhoto));')
+        // sur la photo, la rue n'est que son éclairage du soir : un trait lumineux vu de loin, un voile chaud sur la chaussée vue de près
+        .replace('#include <color_fragment>', 'diffuseColor = vec4(vTeinte, vTrait.x * mix(1.0, uLueur * mix(0.3, 1.0, smoothstep(150.0, 1600.0, length(vViewPosition))), uPhoto));')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance = vec3(1.0, 0.56, 0.22) * (vTrait.y * uLueur * 1.5);');   // l'éclairage public, le soir
     });
     voies = poser(geometrieRuban(s), m, rang);
+    if (voiture) { trafic = creerTrafic(parClasse.slice(0, 5).flatMap((l, classe) => l.map((pts) => ({ pts, classe }))), voiture, { tactile, lueur }); groupe.add(trafic.groupe); }
   }
+  if (photo) groupe.add(photo.verger);
 
   // ------------------------------------------------------------------ trajets d'accès : un ruban lumineux, des tirets qui avancent vers le domaine
   const trajets = V.trajets.map((t) => {
@@ -225,10 +241,13 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
     for (const t of trajets) { const oui = !id || t.id === id; t.vif.value = oui ? 1 : 0; t.objet.renderOrder = oui ? -3 : -4; }
   }
 
-  /** À chaque image : largeur des traits, brume, et les tuiles de la photo. */
-  function image(camera, hauteurPixels, densite) {
+  /** À chaque image : largeur des traits, brume, ombre des nuages, circulation, et les tuiles de la photo.
+   *  dt = secondes écoulées ; cible = le point que regarde la caméra. */
+  function image(camera, hauteurPixels, densite, dt, cible) {
     pixel.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / hauteurPixels;
     brume.value = densite;
+    ombre.value = 0.3 * nuages.value * (1 - 0.75 * lueur.value);
+    if (trafic) trafic.image(dt, camera, cible);
     if (!photo) return;
     photo.image(camera, pixel.value, densite);
     sousPhoto.value = photo.pret() ? 1 : 0;
