@@ -80,16 +80,29 @@ body.villa .repere:not(.actif) { opacity: .55; }
 body.villa .repere:not(.actif):hover { opacity: 1; }
 #pieces span { position: absolute; top: 0; left: 0; margin-top: 8px; font-size: 11.5px; font-weight: 600; color: var(--encre); white-space: nowrap; padding: 2px 7px; border-radius: 4px; background: rgb(247 242 232 / .86); will-change: transform; }
 
+/* Marrakech vue de haut : les noms des lieux remplacent les repères des villas */
+#lieux { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; transition: opacity .4s; }
+body:not(.haut) #lieux, body.intro #lieux, body.haut #reperes { opacity: 0; visibility: hidden; }
+.lieu { position: absolute; top: 0; left: 0; padding-bottom: 13px; font: 500 18px/1 var(--titre); color: #fffaf0; white-space: nowrap; text-shadow: 0 1px 2px rgb(30 20 8 / .9), 0 0 14px rgb(30 20 8 / .6); will-change: transform; }
+.lieu::after { content: ''; position: absolute; left: calc(50% + var(--d, 0px)); bottom: 0; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #fffaf0; box-shadow: 0 0 0 2px rgb(30 20 8 / .4); }
+.lieu.quartier { padding-bottom: 0; font-size: 21px; font-style: italic; }
+.lieu.quartier::after { display: none; }
+.lieu.porte, .lieu.ici { margin-top: -14px; padding: 7px 12px; border-radius: 999px; background: rgb(247 242 232 / .95); box-shadow: var(--ombre); font: 600 12.5px/1 var(--texte); color: var(--encre); text-shadow: none; }
+.lieu.porte::after, .lieu.ici::after { top: 100%; bottom: auto; width: 1px; height: 14px; margin-left: 0; border-radius: 0; background: rgb(247 242 232 / .9); box-shadow: none; }
+.lieu.ici { background: var(--encre); color: var(--papier); }
+#credit { position: fixed; z-index: 9; left: var(--marge); bottom: calc(var(--marge) + 54px); font-size: 11px; font-weight: 400; color: rgb(255 250 240 / .9); text-shadow: 0 1px 3px rgb(30 20 8 / .8); pointer-events: none; transition: opacity .5s; }
+body:not(.carte) #credit, body.intro #credit { opacity: 0; visibility: hidden; }
+
 #vues { position: fixed; z-index: 10; left: 50%; bottom: var(--marge); transform: translateX(-50%); max-width: calc(100vw - 2 * var(--marge)); overflow-x: auto; scrollbar-width: none; transition: opacity .5s, visibility 0s; }
 #vues::-webkit-scrollbar { display: none; }
 #aide { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--marge) + 58px); transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgb(31 29 26 / .62); color: var(--papier); font-size: 12px; font-weight: 400; white-space: nowrap; pointer-events: none; transition: opacity .8s; }
 body.intro #vues, body.intro #aide, body.aide-vue #aide, body.villa #aide, body.sans-3d #vues, body.sans-3d #aide { opacity: 0; visibility: hidden; }
 
 /* ------------------------------------------------------------------ fiche d'une villa */
-#fiche { position: fixed; z-index: 15; top: 76px; right: var(--marge); bottom: var(--marge); width: min(392px, calc(100vw - 2 * var(--marge))); padding: 22px 22px 26px; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px; background: var(--papier); box-shadow: var(--ombre); animation: glisser .45s cubic-bezier(.2, .7, .2, 1); }
+#fiche, #acces { position: fixed; z-index: 15; top: 76px; right: var(--marge); bottom: var(--marge); width: min(392px, calc(100vw - 2 * var(--marge))); padding: 22px 22px 26px; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px; background: var(--papier); box-shadow: var(--ombre); animation: glisser .45s cubic-bezier(.2, .7, .2, 1); }
 @keyframes glisser { from { opacity: 0; transform: translateX(24px); } }
-#fiche > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-#fiche h2 { font: 500 46px/1 var(--titre); outline: none; }
+#fiche > header, #acces > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+#fiche h2, #acces h2 { font: 500 46px/1 var(--titre); outline: none; }
 .niveaux { display: grid; grid-template-columns: repeat(3, auto); gap: 2px; padding: 3px; border-radius: 999px; background: var(--papier-2); }
 .niveaux button { padding: 8px 6px; border-radius: 999px; font-size: 13px; transition: background .2s, color .2s; }
 .niveaux button[aria-pressed="true"] { background: var(--encre); color: var(--papier); }
@@ -124,6 +137,23 @@ button.ligne:hover .nom { color: var(--bassin); }
 .vignettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; margin-top: 8px; }
 .vignettes button { aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--papier-2); }
 .vignettes img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ------------------------------------------------------------------ volet d'accès : les trajets depuis la gare et l'aéroport */
+#acces { bottom: auto; max-height: calc(100dvh - 76px - var(--marge)); }
+#trajets { margin: 14px 0 18px; border-top: 1px solid var(--trait); }
+#trajets li { border-bottom: 1px solid var(--trait); }
+.trajet { display: grid; grid-template-columns: 12px 1fr auto; grid-template-areas: "p nom km" "p nom duree"; align-items: center; gap: 2px 14px; width: 100%; padding: 14px 10px 14px 8px; text-align: left; transition: background .2s; }
+.trajet::before { content: ''; grid-area: p; width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px #fff; }
+.t-gare { --c: #14a3b8; }
+.t-aeroport { --c: #4b5fe0; }
+.trajet .nom { grid-area: nom; font: 600 23px/1.1 var(--titre); }
+.trajet .nom small { display: block; margin-top: 4px; font: 400 12.5px/1.3 var(--texte); color: var(--encre-2); }
+.trajet b { grid-area: km; align-self: end; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.trajet .duree { grid-area: duree; align-self: start; font-size: 12.5px; color: var(--encre-2); text-align: right; }
+.trajet:hover, .trajet[aria-pressed="true"] { background: var(--papier-2); }
+#acces .plein { display: block; width: 100%; margin-bottom: 14px; background: var(--encre); color: var(--papier); box-shadow: none; }
+#acces .lien { display: inline-block; margin-bottom: 16px; }
+#acces .note a { color: inherit; }
 
 /* ------------------------------------------------------------------ rubriques et visionneuse */
 dialog { border: 0; padding: 0; color: var(--encre); }
@@ -176,9 +206,11 @@ dialog::backdrop { background: rgb(24 18 10 / .58); }
 @media (max-width: 760px) {
   #barre { flex-wrap: wrap; gap: 10px; }
   #barre nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
-  #barre nav button { flex: 1; padding: 8px 12px; }
-  #fiche { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 48dvh; border-radius: 20px 20px 0 0; padding: 18px 18px 26px; animation-name: monter; }
-  #fiche h2 { font-size: 38px; }
+  #barre nav button { flex: 1; }
+  #fiche, #acces { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 48dvh; border-radius: 20px 20px 0 0; padding: 18px 18px 26px; animation-name: monter; }
+  #fiche h2, #acces h2 { font-size: 38px; }
+  #barre nav button { padding: 8px 7px; font-size: 12.5px; }
+  body.villa #credit, body:has(#acces:not([hidden])) #credit { display: none; }
   body.villa #vues { opacity: 0; visibility: hidden; }
   #vues { left: var(--marge); right: var(--marge); transform: none; }
   #aide { display: none; }

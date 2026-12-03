@@ -60,8 +60,9 @@
  ],
  "numerotation": "Provisoire : lots 1 à 4 au nord de la voie en entrant, 5 à 8 au sud. À remplacer par la numérotation du lotissement.",
  "geo": {
-  "note": "Emplacement non renseigné : donner le lien Google Maps du terrain pour poser le domaine sur la carte.",
-  "latitude": null,
-  "longitude": null
+  "note": "Repère donné par le propriétaire (lien Google Maps). « origine » pose la scène 3D sur le terrain : point (0, 0) de la maquette et cap de son axe x (degrés depuis le nord), relevés sur la vue aérienne à quelques mètres près. Portail au nord, sur la piste.",
+  "latitude": 31.5486667,
+  "longitude": -7.9357222,
+  "origine": { "latitude": 31.548896, "longitude": -7.935815, "cap": 172.4 }
  }
 }

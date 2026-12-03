@@ -18,6 +18,11 @@ structure et les commandes.
 - Pas d'outil de construction : modules ES servis tels quels, Three.js copié dans `frontend/vendor/three` (`npm run three`).
 - `frontend/modeles/*.glb` et `frontend/data/scene.json` sont **générés** par `npm run 3d` : modifier le fichier Blender
   ou `outils/exporter-blender.py`, jamais ces fichiers à la main.
+- `frontend/data/ville/` (Marrakech : rues, bâtiments, trajets) est **généré** par `npm run ville` depuis OpenStreetMap :
+  modifier `outils/carte-marrakech.js`, jamais ces fichiers à la main. La mention « © les contributeurs
+  d'OpenStreetMap » reste visible sur le site (licence ODbL).
+- La ville (`frontend/js/ville.js`) est à plat et sans écriture de profondeur, dessinée dans la passe transparente :
+  l'ordre vient de `renderOrder`. Le brouillard et les plans proche et lointain suivent l'altitude de la caméra.
 - Les matières (`frontend/js/matieres.js`) sont choisies par le nom du matériau Blender.
 - La coupe par niveau dessine l'intérieur des murs en sombre grâce aux faces tournées vers l'extérieur : l'export
   (`orienter`) doit le garantir.
@@ -30,5 +35,6 @@ structure et les commandes.
 - `npm test` pour le serveur.
 - À l'œil : `npm run local`, puis le site et `/admin/`. Dans un onglet caché, les animations ne tournent pas :
   `window.jardins.allerVue(nom, 0)`, `window.jardins.ambiance('soir', 0)` et `window.jardins.interne.finesse(2)`
-  placent la scène sans attendre.
+  placent la scène sans attendre, et `window.jardins.interne.image(0.05)` calcule une image à la demande (à répéter
+  pour faire avancer un trajet ou le chargement de la ville).
 - Tester l'admin sur une base jetable : `JA_DATA_DIR=<dossier temporaire> PORT=3059 JA_ADMIN_PASSWORD=<essai> node backend/serveur.js`.

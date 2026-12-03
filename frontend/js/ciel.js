@@ -56,7 +56,7 @@ export function creerCiel(renderer) {
     new THREE.SphereGeometry(1, 48, 24),
     new THREE.ShaderMaterial({
       uniforms: u, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-      vertexShader: 'varying vec3 vDir; void main() { vDir = position; vec4 p = viewMatrix * vec4(position * 50.0, 0.0); gl_Position = projectionMatrix * vec4(p.xyz, 1.0); }',
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; vec4 p = viewMatrix * vec4(position * 50.0, 0.0); gl_Position = (projectionMatrix * vec4(p.xyz, 1.0)).xyww; }',   // au fond, quel que soit le plan proche de la caméra
       fragmentShader: `${CIEL_GLSL} varying vec3 vDir; void main() { gl_FragColor = vec4(ciel(normalize(vDir)), 1.0); }`,
     }),
   );

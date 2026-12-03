@@ -222,7 +222,10 @@ export function creerMatieres(renderer, cielUniformes) {
       float g1 = texture2D(uVariation, vMapUv * 0.004).r, g2 = texture2D(uVariation, vMapUv * 0.021 + 0.37).r, g3 = texture2D(uVariation, vMapUv * 0.13 + 0.11).r;
       vec3 sol = diffuseColor.rgb * vec3(0.86, 0.74, 0.56) * (0.82 + 0.36 * g2);
       vec3 pre = vec3(0.34, 0.36, 0.15) * (0.75 + 0.5 * g3);
-      diffuseColor.rgb = mix(sol, pre, 0.25 + 0.5 * smoothstep(0.3, 0.7, g1 * 0.5 + g2 * 0.5));`);
+      // de très haut, la plaine du Haouz : ocre rose, l'herbe sèche s'efface et de grandes nappes cassent la répétition
+      float haut = smoothstep(150.0, 2500.0, cameraPosition.y), nappe = texture2D(uVariation, vMapUv * 0.00037 + 0.61).r;
+      sol = mix(sol, sol * vec3(1.12, 0.98, 0.9) * (0.86 + 0.3 * nappe), haut);
+      diffuseColor.rgb = mix(sol, pre, mix(0.25 + 0.5 * smoothstep(0.3, 0.7, g1 * 0.5 + g2 * 0.5), 0.3 * smoothstep(0.45, 0.75, g1 * 0.4 + nappe * 0.6), haut));`);
   });
 
   const pbr = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });   // deux faces : les plans simples du modèle se voient des deux côtés
@@ -387,5 +390,5 @@ export function creerMatieres(renderer, cielUniformes) {
     return faites.get(nom);
   };
   const reglerLueur = (k) => { lueur.value = k; for (const m of faites.values()) if (m.reglerLueur) m.reglerLueur(k); };
-  return { pour, temps, reglerLueur };
+  return { pour, temps, lueur, reglerLueur };
 }

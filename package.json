@@ -10,7 +10,8 @@
     "test": "node --test \"backend/test/*.test.js\"",
     "base:copier": "node base-de-donnees/copier.js",
     "3d": "/Applications/Blender.app/Contents/MacOS/Blender -b --disable-autoexec sources/jardins-assiya.blend --python outils/exporter-blender.py",
-    "three": "node outils/copier-three.js"
+    "three": "node outils/copier-three.js",
+    "ville": "node outils/carte-marrakech.js"
   },
   "engines": {
     "node": "26.x"

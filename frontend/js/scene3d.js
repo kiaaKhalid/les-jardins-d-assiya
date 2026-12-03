@@ -21,7 +21,7 @@ const doux = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 // tirage reproductible : les mêmes plantes ont les mêmes teintes à chaque visite
 function tirage(graine) { let s = graine >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 
-export async function creerScene(canvas, donnees, { progres = () => {}, coupes = { rdc: 3.7, etage: 7.5 } } = {}) {
+export async function creerScene(canvas, donnees, { progres = () => {}, coupes = { rdc: 3.7, etage: 7.5 }, proches = {} } = {}) {
   const tactile = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.NeutralToneMapping;      // garde les teintes du projet (le filmique les délave)
@@ -71,12 +71,15 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   for (const o of maillages(gSite.scene)) { o.material = matieres.pour(o.material); ombrer(o, o.material); }
   scene.add(gSite.scene);
 
-  // au-delà des murs : un sol de terre jusqu'à l'horizon (le voisinage réel n'est pas connu)
-  const terre = new THREE.Mesh(new THREE.CircleGeometry(4500, 64).rotateX(-Math.PI / 2), matieres.pour({ name: 'Terre_Exterieure' }));
-  { const uv = terre.geometry.attributes.uv, p = terre.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); }
-  terre.position.set(CENTRE.x, -0.06, 0);
-  terre.receiveShadow = true;
-  scene.add(terre);
+  // au-delà des murs : un sol de terre jusqu'à l'horizon ; un disque près du domaine, puis un anneau pour la plaine vue de très haut
+  for (const forme of [new THREE.CircleGeometry(4500, 64), new THREE.RingGeometry(4500, 330000, 64, 6)]) {
+    const terre = new THREE.Mesh(forme.rotateX(-Math.PI / 2), matieres.pour({ name: 'Terre_Exterieure' }));
+    const uv = forme.attributes.uv, p = forme.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
+    terre.position.set(CENTRE.x, -0.06, 0);
+    terre.receiveShadow = true;
+    scene.add(terre);
+  }
 
   // ------------------------------------------------------------------ les huit villas : un seul dessin par matière
   const VIDE = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -99,9 +102,11 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   // ------------------------------------------------------------------ végétation et voitures : une instance par plante
   const hasard = tirage(20261203);
   const couleur = new THREE.Color();
-  // hors les murs : quelques oliviers, palmiers et touffes posés au hasard — un décor, pas le voisinage réel (non connu)
+  // hors les murs : quelques oliviers, palmiers et touffes posés au hasard (un décor), à l'écart des voies et des bâtiments réels du voisinage
   const alentours = {};
-  { const semis = tirage(7), dehors = (x, z) => (x < -44 || x > 158 || Math.abs(z) > 46) && !(x < 0 && Math.abs(z) < 16);
+  { const semis = tirage(7), dehors = (x, z) => (x < -44 || x > 158 || Math.abs(z) > 46) && !(x < 0 && Math.abs(z) < 16)
+      && !(proches.batiments || []).some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 3)
+      && !(proches.voies || []).some(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - t * dx, z - az - t * dz) < 7; });
     for (const [nom, combien, taille] of [['Olivier_31', 22, 1.15], ['Olivier_32', 20, 1.35], ['Palmier_Washingtonia_8m', 14, 1], ['Buisson_Dense_41', 46, 1.9], ['Graminee_51', 110, 1.8]]) {
       alentours[nom] = [];
       while (alentours[nom].length < combien) {
@@ -112,6 +117,8 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
       }
     } }
   let plantes = 0;
+  const vegetal = new THREE.Group();       // caché de très haut : chaque plante y est plus petite qu'un pixel
+  scene.add(vegetal);
   for (const noeud of gModeles.scene.children) {
     const nom = noeud.name;
     const poses = (donnees.plantesSite[nom] || []).map((m) => new THREE.Matrix4().fromArray(m)).concat(alentours[nom] || []);
@@ -131,12 +138,12 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
       });
       im.computeBoundingSphere();
       ombrer(im, matiere);
-      scene.add(im);
+      vegetal.add(im);
     }
   }
 
   // ------------------------------------------------------------------ rendu : occlusion ambiante, halo des lumières, tons filmiques
-  const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tactile ? 2 : 4 });
+  const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tactile ? 2 : 4, stencilBuffer: !tactile });   // le pochoir sert aux ombres de la ville
   const composer = new EffectComposer(renderer, cible);
   composer.addPass(new RenderPass(scene, camera));
   const gtao = tactile ? null : new GTAOPass(scene, camera, 1, 1);
@@ -144,7 +151,11 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     gtao.updateGtaoMaterial({ radius: 0.75, distanceExponent: 1.2, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 12 });
     gtao.blendIntensity = 0.95;
+    // la ville n'a pas de normales dans ses fichiers : elle s'efface le temps de la passe d'occlusion (qui ne la marquerait pas à cette échelle)
+    const montrerVille = (oui) => ({ enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {}, render() { if (ville) ville.groupe.visible = oui; } });
+    composer.addPass(montrerVille(false));
     composer.addPass(gtao);
+    composer.addPass(montrerVille(true));
   }
   const halo = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.55, 1.0);
   composer.addPass(halo);
@@ -220,6 +231,61 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   }
   const vues = Object.fromEntries(donnees.vues.map((v) => [v.nom, v]));
   const allerVue = (nom, duree) => { const v = vues[nom]; if (v) aller(v.position, v.cible, v.fov, duree); };
+  /** Recule la caméra jusqu'à voir tous les points [x, z], de biais, le nord en haut. */
+  function cadrer(points, duree = 2.6) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of points) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const f = Math.tan(THREE.MathUtils.degToRad(fovPour(40)) / 2), pente = 1.1;
+    // sur téléphone, le volet du bas et l'en-tête ne laissent qu'une bande de l'écran
+    const libre = Math.max(0.2, 1 - (marge.bas + marge.haut) / (canvas.clientHeight || innerHeight));
+    const d = Math.hypot(x1 - x0, z1 - z0) / 2 / Math.sin(Math.atan(Math.min(f * libre, f * camera.aspect)));
+    aller([(x0 + x1) / 2 + d * Math.cos(pente), d * Math.sin(pente), (z0 + z1) / 2], [(x0 + x1) / 2, 0, (z0 + z1) / 2], 40, duree);
+  }
+  /** Survole un trajet [[x, z]…] d'un bout à l'autre, la caméra derrière le point qui avance, puis se pose sur la vue d'arrivée. */
+  function suivre(points, duree = 26, arrivee = 'Entree') {
+    if (!duree || matchMedia('(prefers-reduced-motion: reduce)').matches) return allerVue(arrivee, 0);
+    const cumul = [0];
+    for (let i = 1; i < points.length; i++) cumul.push(cumul[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    ronde = false;
+    trajet = { suivi: true, points, cumul, t: 0, duree, arrivee, cap: null, p0: camera.position.clone(), c0: controles.target.clone(), f0: camera.fov };
+  }
+  const surTrajet = (j, s, v) => {
+    const { points, cumul } = j;
+    s = THREE.MathUtils.clamp(s, 0, cumul[cumul.length - 1]);
+    let i = 1; while (i < cumul.length - 1 && cumul[i] < s) i++;
+    const k = (s - cumul[i - 1]) / (cumul[i] - cumul[i - 1] || 1);
+    return v.set(points[i - 1][0] + (points[i][0] - points[i - 1][0]) * k, 0, points[i - 1][1] + (points[i][1] - points[i - 1][1]) * k);
+  };
+  const ici = new THREE.Vector3(), devant = new THREE.Vector3(), derriere = new THREE.Vector3();
+  function avancerSuivi(dt) {
+    const j = trajet, total = j.cumul[j.cumul.length - 1];
+    j.t = Math.min(1, j.t + dt / j.duree);
+    const s = total * j.t * j.t * (3 - 2 * j.t);
+    const haut = Math.sin(Math.PI / 2 * Math.min(1, Math.min(j.t, 1 - j.t) * 5));      // on décolle, on croise, on redescend vers le portail
+    surTrajet(j, s, ici); surTrajet(j, s + 120 + 260 * haut, devant); surTrajet(j, s - 120 - 260 * haut, derriere);
+    devant.sub(derriere).normalize();
+    if (!j.cap) j.cap = devant.clone(); else j.cap.lerp(devant, 1 - Math.exp(-dt * 1.6)).normalize();   // le cap suit la route sans à-coups
+    const recul = 70 + 720 * haut, depart = doux(Math.min(1, j.t * j.duree / 2));
+    derriere.copy(ici).addScaledVector(j.cap, -recul); derriere.y = 34 + 500 * haut;
+    devant.copy(ici).addScaledVector(j.cap, recul * 0.2); devant.y = 2;
+    camera.position.lerpVectors(j.p0, derriere, depart);
+    controles.target.lerpVectors(j.c0, devant, depart);
+    camera.fov = j.f0 + (fovPour(40) - j.f0) * depart; camera.updateProjectionMatrix();
+    if (j.t >= 1) { trajet = null; allerVue(j.arrivee, 2.6); }
+  }
+
+  // ------------------------------------------------------------------ Marrakech : la carte autour du domaine, chargée à la demande
+  let ville = null, ouverture = null;
+  /** Charge la ville (une seule fois) et l'ajoute à la scène ; V = data/ville/ville.json. */
+  function ouvrirVille(V) {
+    ouverture ||= import('./ville.js').then(({ creerVille }) => creerVille(V, { tactile, lueur: matieres.lueur, temps: matieres.temps })).then((v) => {
+      ville = v; scene.add(v.groupe);
+      Object.assign(controles, { maxDistance: 45000, maxTargetRadius: 17000 });      // on peut reculer jusqu'à voir toute la ville, sans la quitter
+      controles.cursor.set(V.centre[0], 0, V.centre[1]);
+      return v;
+    }).catch((e) => { ouverture = null; throw e; });
+    return ouverture;
+  }
 
   // ------------------------------------------------------------------ une villa : survol, choix, coupe par niveau
   const zones = villas.map((v) => {
@@ -254,7 +320,7 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     return t ? t.object.villa : null;
   }
   let appui = null;
-  canvas.addEventListener('pointerdown', (e) => { appui = [e.clientX, e.clientY]; ronde = false; });
+  canvas.addEventListener('pointerdown', (e) => { appui = [e.clientX, e.clientY]; ronde = false; if (trajet && trajet.suivi) trajet = null; });   // toucher la vue reprend la main sur le survol
   canvas.addEventListener('pointermove', (e) => {
     if (!controles.enabled || e.pointerType === 'touch') return;
     const v = sous(e);
@@ -331,9 +397,9 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     return [(projete.x + 1) / 2 * canvas.clientWidth, (1 - projete.y) / 2 * canvas.clientHeight];
   }
   let enPause = false, lenteur = 0, images = 0, fenetres = 0, lentes = 0, fige = false;
-  const marge = { droite: 0, bas: 0, x: 0, y: 0 };
-  function image() {
-    const dt = Math.min(horloge.getDelta(), 0.1);
+  const marge = { droite: 0, bas: 0, haut: 0, x: 0, y: 0 };
+  function image(instant, vr, pas) {
+    const dt = pas ?? Math.min(horloge.getDelta(), 0.1);
     if (enPause) return;
     matieres.temps.value += dt; ciel.uniformes.uTemps.value += dt;
     if (fondu) {
@@ -347,14 +413,24 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
       if (f.t >= 1 || ++f.pas % 8 === 0) eclairer();    // la lumière ambiante suit le ciel, par paliers
       if (f.t >= 1) fondu = null;
     }
-    if (trajet) avancerTrajet(dt);
+    if (trajet) (trajet.suivi ? avancerSuivi : avancerTrajet)(dt);
     else if (ronde) { camera.position.sub(CENTRE).applyAxisAngle(THREE.Object3D.DEFAULT_UP, dt * 0.018).add(CENTRE); }
     // la caméra reste au-dessus du sol, mais peut lever les yeux depuis la rue
     controles.maxPolarAngle = Math.acos(THREE.MathUtils.clamp((0.6 - controles.target.y) / camera.position.distanceTo(controles.target), -1, 0.1));
     controles.update();
+    // de haut, la brume s'éclaircit et la vue porte loin : on passe du jardin à la ville entière sans rupture
+    const h = Math.max(camera.position.y, 1);
+    scene.fog.density = THREE.MathUtils.clamp(0.12 / h, 1.2e-5, 0.0017);
+    const pres = THREE.MathUtils.clamp((h - 70) * 0.35, 0.4, 5000);                   // rien n'est plus près : la profondeur reste précise à toutes les échelles
+    if (Math.abs(pres - camera.near) > camera.near * 0.03) { camera.near = pres; camera.far = THREE.MathUtils.clamp(5000 + 20 * h, 5000, 340000); camera.updateProjectionMatrix(); }
+    controles.screenSpacePanning = h < 150;                                           // de haut, on fait glisser la carte à plat
+    if (gtao) gtao.enabled = h < 400;
+    vegetal.visible = h < 3000;
+    if (ville) ville.image(camera, renderer.domElement.height, scene.fog.density, directionSoleil, 1 - etat.lueur);
     // la fiche d'une villa couvre un bord de l'écran : la vue se décale pour garder la villa au milieu du reste
-    if (Math.abs(marge.droite / 2 - marge.x) + Math.abs(marge.bas / 2 - marge.y) > 0.5) {
-      marge.x += (marge.droite / 2 - marge.x) * Math.min(1, dt * 5); marge.y += (marge.bas / 2 - marge.y) * Math.min(1, dt * 5);
+    const my = (marge.bas - marge.haut) / 2;
+    if (Math.abs(marge.droite / 2 - marge.x) + Math.abs(my - marge.y) > 0.5) {
+      marge.x += (marge.droite / 2 - marge.x) * Math.min(1, dt * 5); marge.y += (my - marge.y) * Math.min(1, dt * 5);
       decaler();
     }
     composer.render(dt);
@@ -376,14 +452,16 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
 
   return {
     villas, plantes, vues: donnees.vues.map((v) => v.nom),
-    allerVue, choisir, niveauVilla, ecran,
+    allerVue, choisir, niveauVilla, ecran, cadrer, suivre,
+    ville: { ouvrir: ouvrirVille, choisir: (id) => { if (ville) ville.choisir(id); } },
     survoler: (v) => poserContour(v || choisie),
     ambiance, ambianceActive: () => ambianceActive,
     explorer(oui) { controles.enabled = oui; if (oui) ronde = false; },
     pause(oui) { enPause = oui; },
     sur(evenement, fn) { ecoute[evenement] = fn; },
     altitude: () => camera.position.y,
-    marges(droite, bas) { marge.droite = droite; marge.bas = bas; },
-    interne: { scene, renderer, camera, soleil, gtao, halo, composer, partsVilla, clips, plan, controles, etat, appliquer, eclairer, finesse(r) { ratio = r; fige = true; taille(); }, ratio: () => ratio },   // pour régler la scène depuis la console
+    recul: () => camera.position.distanceTo(CENTRE),
+    marges(droite, bas, haut = 0) { marge.droite = droite; marge.bas = bas; marge.haut = haut; },
+    interne: { ville: () => ville, scene, renderer, camera, soleil, gtao, halo, composer, partsVilla, clips, plan, controles, etat, appliquer, eclairer, finesse(r) { ratio = r; fige = true; taille(); }, ratio: () => ratio, image: (pas) => image(0, null, pas) },   // pour régler la scène depuis la console
   };
 }

@@ -1,6 +1,7 @@
-/* Les Jardins d’Assiya — l'interface : accueil, points de vue, fiche d'une villa (niveaux, avancement), rubriques.
+/* Les Jardins d’Assiya — l'interface : accueil, points de vue, fiche d'une villa (niveaux, avancement), rubriques, accès.
  * Les données viennent de data/projet.json (book d'exécution) et data/avancement.json ; quand le serveur répond,
- * l'avancement saisi dans l'admin (api/avancement) les remplace. Sans serveur, le site reste entier. */
+ * l'avancement saisi dans l'admin (api/avancement) les remplace. Sans serveur, le site reste entier.
+ * data/ville/ville.json (Marrakech, trajets d'accès) est facultatif : sans lui, la rubrique Accès disparaît. */
 import { creerScene } from './scene3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -12,7 +13,7 @@ const api = (url) => { const c = new AbortController(); setTimeout(() => c.abort
 const VUES = [['Aerienne', 'Vue d’ensemble'], ['Entree', 'L’entrée'], ['Enseigne', 'L’enseigne'], ['Rue_Villa_N2', 'La rue'], ['Facade_Rue', 'Côté rue'], ['Jardin_Villa_N2', 'Un jardin'], ['Aire_de_Jeux', 'L’aire de jeux']];
 const PIECES = { Ch1: 'Chambre 1', Ch2: 'Chambre 2', Ch3: 'Chambre 3', Couloir: 'Dégagement', Couloir_Etage: 'Dégagement', Cuisine: 'Cuisine', Dressing: 'Dressing', Entree: 'Entrée', Escalier: 'Escalier', Palier: 'Palier', SAM: 'Salle à manger', SDB1: 'Salle de bain', SDB2: 'Salle de bain', SDB3: 'Salle de bain', SDB_Suite: 'Salle de bain', Salon: 'Salon', Suite: 'Suite parentale' };
 
-const [P, A, S] = await Promise.all([lire('data/projet.json'), lire('data/avancement.json'), lire('data/scene.json')]).catch((e) => {
+const [P, A, S, V] = await Promise.all([lire('data/projet.json'), lire('data/avancement.json'), lire('data/scene.json'), lire('data/ville/ville.json').catch(() => null)]).catch((e) => {
   $('#etape').textContent = 'Les données du site n’ont pas pu être lues. Rechargez la page.';
   throw e;
 });
@@ -70,17 +71,19 @@ function poser(e, point) {
   e.style.visibility = p ? '' : 'hidden';
   if (p) e.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
 }
-let auSol = false;
+let auSol = false, enHaut = false;
 function chaqueImage() {
-  // à hauteur d'homme, les repères des villas se chevauchent : on les range
-  const bas = scene.altitude() < 11;
+  // à hauteur d'homme, les repères des villas se chevauchent : on les range ; de loin, les noms des lieux les remplacent
+  const bas = scene.altitude() < 11, haut = scene.recul() > 520;
   if (bas !== auSol) document.body.classList.toggle('au-sol', auSol = bas);
-  if (!bas && !document.body.classList.contains('coupe')) for (const v of villas) poser(v.bouton, v.s.repereHaut);
+  if (haut !== enHaut) document.body.classList.toggle('haut', enHaut = haut);
+  if (!bas && !haut && !document.body.classList.contains('coupe')) for (const v of villas) poser(v.bouton, v.s.repereHaut);
   for (const e of etiquettes) poser(e.e, e.p);
+  if (haut) rangerLieux();
 }
 
 // ------------------------------------------------------------------ fiche d'une villa
-const fiche = $('#fiche');
+const fiche = $('#fiche'), barre = $('#barre');
 function ligneHtml(l, i, lot) {
   const { p, v, k, note } = l;
   const [cls, statut] = k == null ? ['nr', 'Non renseigné'] : k >= 100 ? ['fini', 'Terminé'] : k > 0 ? ['cours', 'En cours'] : ['avenir', 'À venir'];
@@ -149,11 +152,12 @@ function montrerNiveau(n) {
     etiquettes.push({ e, p: choisie.s.local([p.plafond[0], p.plafond[1] - 2.2, p.plafond[2]]) });
   }
 }
-/** La vue 3D se décale du côté laissé libre par la fiche (à droite sur grand écran, en bas sur téléphone). */
+/** La vue 3D se décale du côté laissé libre par la fiche ou le volet d'accès (à droite sur grand écran, en bas sur téléphone). */
 function degager() {
-  if (fiche.hidden) return scene.marges(0, 0);
-  const r = fiche.getBoundingClientRect(), etroit = r.width > innerWidth * 0.8;
-  scene.marges(etroit ? 0 : innerWidth - r.left, etroit ? innerHeight - r.top : 0);
+  const volet = !fiche.hidden ? fiche : !acces.hidden ? acces : null;
+  if (!volet) return scene.marges(0, 0);
+  const r = volet.getBoundingClientRect(), etroit = r.width > innerWidth * 0.8;
+  scene.marges(etroit ? 0 : innerWidth - r.left, etroit ? innerHeight - r.top : 0, etroit ? barre.getBoundingClientRect().bottom + 24 : 0);
 }
 addEventListener('resize', () => { if (scene) degager(); });
 for (const b of fiche.querySelectorAll('[data-niveau]')) b.addEventListener('click', () => montrerNiveau(b.dataset.niveau));
@@ -161,6 +165,7 @@ for (const b of fiche.querySelectorAll('[data-niveau]')) b.addEventListener('cli
 function ouvrirVilla(v) {
   if (!scene || !v.s) return;
   if (document.body.classList.contains('intro')) explorer();
+  fermerAcces(false);
   if (choisie) montrerNiveau('');
   choisie = v;
   scene.choisir(v.s);
@@ -186,7 +191,82 @@ function fermerVilla(retour = true) {
   if (retour) b.focus({ preventScroll: true });
 }
 $('#fermerFiche').addEventListener('click', () => fermerVilla());
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) fermerVilla(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { fermerVilla(); fermerAcces(); } });
+
+// ------------------------------------------------------------------ accès : Marrakech en 3D, les trajets depuis la gare et l'aéroport
+const acces = $('#acces');
+const ICI = { id: 'domaine', nom: 'Les Jardins d’Assiya', x: 62, z: 0 };
+const GENRES = { domaine: 'ici', gare: 'porte', aeroport: 'porte', gueliz: 'quartier', hivernage: 'quartier', medina: 'quartier', palmeraie: 'quartier' };
+const lieux = [];
+let carte = null, trajetChoisi = V && V.trajets[0] ? V.trajets[0].id : null;
+/** Charge Marrakech (une seule fois), pose les noms des lieux et ajoute la vue de la ville entière. */
+function ouvrirCarte() {
+  carte ||= scene.ville.ouvrir(V).then(() => {
+    for (const r of [ICI, ...V.reperes]) {
+      const e = document.createElement('span');
+      e.className = `lieu ${GENRES[r.id] || ''}`; e.textContent = r.nom;
+      $('#lieux').appendChild(e);
+      lieux.push({ e, p: { x: r.x, y: 0, z: r.z }, l: e.offsetWidth, h: e.offsetHeight });
+    }
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Marrakech';
+    b.addEventListener('click', () => { fermerVilla(false); scene.cadrer([ICI, ...V.reperes].map((r) => [r.x, r.z])); });
+    $('#vues').appendChild(b);
+    document.body.classList.add('carte');
+  }).catch((e) => { carte = null; throw e; });
+  return carte;
+}
+/** Les noms des lieux, du plus important au moins important : celui qui en recouvrirait un autre, ou la barre du haut, s'efface. */
+function rangerLieux() {
+  const pris = [], toit = barre.getBoundingClientRect().bottom + 2;
+  for (const l of lieux) {
+    const p = scene.ecran(l.p);
+    // près d'un bord, l'étiquette glisse pour rester entière ; son trait reste sur le lieu
+    const x = p && Math.max(l.l / 2 + 6, Math.min(innerWidth - l.l / 2 - 6, p[0]));
+    const libre = p && Math.abs(x - p[0]) < l.l / 2 - 10 && p[1] - l.h > toit && !pris.some((q) => Math.abs(q.x - x) < (q.l + l.l) / 2 + 8 && p[1] - l.h < q.y + 4 && q.y - q.h < p[1] + 4);
+    l.e.style.visibility = libre ? '' : 'hidden';
+    if (!libre) continue;
+    pris.push({ x, y: p[1], l: l.l, h: l.h });
+    l.e.style.transform = `translate(${x.toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
+    l.e.style.setProperty('--d', `${(p[0] - x).toFixed(1)}px`);
+  }
+}
+function choisirTrajet(id) {
+  trajetChoisi = id;
+  for (const b of acces.querySelectorAll('[data-trajet]')) b.setAttribute('aria-pressed', String(b.dataset.trajet === id));
+  scene.ville.choisir(id);
+  scene.cadrer(V.trajets.find((t) => t.id === id).points);
+}
+async function ouvrirAcces() {
+  if (!scene || !V) return;
+  if (document.body.classList.contains('intro')) explorer();
+  fermerVilla(false);
+  acces.hidden = false; acces.scrollTop = 0;
+  degager();
+  $('#accesTitre').focus({ preventScroll: true });
+  try { await ouvrirCarte(); } catch (e) { console.error(e); $('#accesEtat').textContent = 'La carte de Marrakech n’a pas pu être chargée. Réessayez dans un instant.'; return; }
+  $('#accesEtat').hidden = true; $('#suivre').disabled = false;
+  if (!acces.hidden) choisirTrajet(trajetChoisi);
+}
+/** Referme le volet ; retour = revenir à la vue d'ensemble du domaine. */
+function fermerAcces(retour = true) {
+  if (acces.hidden) return;
+  acces.hidden = true;
+  degager();
+  scene.ville.choisir(null);
+  if (retour) scene.allerVue('Aerienne', 2.6);
+}
+if (V) {
+  $('#ouvrirAcces').hidden = false;
+  $('#ouvrirAcces').addEventListener('click', ouvrirAcces);
+  $('#fermerAcces').addEventListener('click', () => fermerAcces());
+  $('#trajets').innerHTML = V.trajets.map((t) => `<li><button type="button" class="trajet t-${esc(t.id)}" data-trajet="${esc(t.id)}" aria-pressed="false">
+    <span class="nom">${esc(t.nom)}<small>${esc(t.depart)}</small></span><b>${t.km.toLocaleString('fr-FR', { minimumFractionDigits: 1 })} km</b><span class="duree">environ ${t.minutes} min</span></button></li>`).join('');
+  $('#trajets').addEventListener('click', (e) => { const b = e.target.closest('[data-trajet]'); if (b && carte) choisirTrajet(b.dataset.trajet); });
+  $('#suivre').addEventListener('click', () => { scene.ville.choisir(trajetChoisi); scene.suivre(V.trajets.find((t) => t.id === trajetChoisi).points); });
+  $('#itineraire').href = `https://www.google.com/maps/dir/?api=1&destination=${P.geo.latitude},${P.geo.longitude}`;
+  $('#credit').textContent = V.attribution;
+}
 
 // ------------------------------------------------------------------ rubriques : le projet, l'avancement, les plans, la galerie
 const feuille = $('#feuille');
@@ -303,6 +383,7 @@ try {
   scene = await creerScene($('#scene'), S, {
     progres: (k) => { $('#jauge').style.width = `${Math.round(k * 100)}%`; },
     coupes: Object.fromEntries(P.villa.niveaux.map((n) => [n.id, n.coupe])),
+    proches: V ? V.proches : {},
   });
   poserReperes();
   scene.sur('image', chaqueImage);
@@ -311,13 +392,15 @@ try {
     if (!scene.vues.includes(nom)) continue;
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = titre;
-    b.addEventListener('click', () => { fermerVilla(false); scene.allerVue(nom); });
+    b.addEventListener('click', () => { fermerVilla(false); fermerAcces(false); scene.allerVue(nom); });
     $('#vues').appendChild(b);
   }
   $('#explorer').disabled = false;
   document.body.classList.add('pret');
   $('#chargement').addEventListener('transitionend', () => $('#chargement').remove(), { once: true });
   rafraichir();
+  // sur ordinateur, Marrakech se charge d'elle-même une fois le domaine affiché : on peut alors reculer jusqu'à la ville entière
+  if (V && !matchMedia('(pointer: coarse)').matches) setTimeout(() => ouvrirCarte().catch(console.error), 2500);
   window.jardins = scene;   // pour examiner la scène depuis la console
 } catch (e) {
   console.error(e);

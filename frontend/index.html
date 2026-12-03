@@ -28,6 +28,7 @@
     <button type="button" data-feuille="avancement">Avancement</button>
     <button type="button" data-feuille="plans">Plans</button>
     <button type="button" data-feuille="galerie">Galerie</button>
+    <button type="button" id="ouvrirAcces" hidden>Accès</button>
   </nav>
   <button type="button" id="ambiance" aria-pressed="false" title="Voir le domaine en fin de journée"><span class="jour">Jour</span><span class="soir">Soir</span></button>
 </header>
@@ -41,6 +42,8 @@
 
 <div id="reperes"></div>
 <div id="pieces" aria-hidden="true"></div>
+<div id="lieux" aria-hidden="true"></div>
+<p id="credit"></p>
 
 <nav id="vues" aria-label="Points de vue"></nav>
 <p id="aide">Glisser pour tourner · molette ou pincement pour approcher · choisir une villa</p>
@@ -67,6 +70,21 @@
   <dl id="ficheVente"></dl>
   <ol id="postes"></ol>
   <p class="note" id="ficheNote"></p>
+</aside>
+
+<aside id="acces" hidden aria-labelledby="accesTitre">
+  <header>
+    <div>
+      <p class="sur">Tassoultant · Marrakech</p>
+      <h2 id="accesTitre" tabindex="-1">Accès</h2>
+    </div>
+    <button type="button" id="fermerAcces" class="rond" aria-label="Revenir au domaine">✕</button>
+  </header>
+  <p class="note" id="accesEtat" role="status">Chargement de la carte de Marrakech…</p>
+  <ol id="trajets"></ol>
+  <button type="button" id="suivre" class="plein" disabled>Suivre le trajet jusqu’au portail</button>
+  <a class="lien" id="itineraire" target="_blank" rel="noopener">Ouvrir l’itinéraire dans Google Maps</a>
+  <p class="note">Distances mesurées sur la carte ; durées estimées, hors circulation. Les hauteurs des bâtiments sont estimées quand la carte ne les donne pas. Carte : <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© les contributeurs d’OpenStreetMap</a>.</p>
 </aside>
 
 <dialog id="feuille" aria-labelledby="feuilleTitre">
