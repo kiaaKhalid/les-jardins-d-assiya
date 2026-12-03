@@ -1,8 +1,9 @@
-/* Les Jardins d’Assiya — Marrakech autour du domaine : sols, voies, bâtiments, remparts et trajets d'accès.
- * Données OpenStreetMap préparées par outils/carte-marrakech.js (« npm run ville »), déjà dans le repère de la scène.
- * Tout est dessiné par le calcul, sans image satellite : rien ne pixellise, de la rue à la ville entière. */
+/* Les Jardins d’Assiya — Marrakech autour du domaine : le sol en photo aérienne (photo.js), l'éclairage des rues le soir
+ * et les trajets d'accès. Rues, sols et trajets : données OpenStreetMap préparées par outils/carte-marrakech.js
+ * (« npm run ville »), déjà dans le repère de la scène. Si la photo n'arrive pas, la carte dessinée (sols et rues) la remplace. */
 import * as THREE from '../vendor/three/three.module.min.js';
 import { retoucher } from './matieres.js';
+import { creerPhoto } from './photo.js';
 
 const lin = (hex) => new THREE.Color(hex);     // teintes écrites en sRGB, converties pour le rendu
 
@@ -34,14 +35,7 @@ const SOLS = [
   /* 7 tarmac        */ [0x8a8682, 0.96],
   /* 8 eau           */ [0x3d98a5, 1],
 ];
-// Marrakech, « la ville rouge » : enduits ocre rose, toits-terrasses clairs, remparts de pisé.
-const TONS = [0xd9a987, 0xcf9a78, 0xe1b697, 0xc98f6f, 0xdcbda2, 0xd4a27e].map(lin);
-const REMPART = lin(0xb26f4b);
 const TRAJETS = { gare: 0x14a3b8, aeroport: 0x4b5fe0 };
-
-// rend la main à l'affichage entre deux tranches de calcul (un minuteur attendrait une seconde dans un onglet caché)
-const canal = new MessageChannel();
-const souffler = () => new Promise((r) => { canal.port1.onmessage = r; canal.port2.postMessage(0); });
 
 /** Parcourt un fichier de contours : [genre u8][0][n u16] puis n × (x i16, z i16), en pas de « unite » autour de « centre ». */
 function* contours(tampon, centre, unite) {
@@ -114,44 +108,13 @@ const BRUIT = /* glsl */`
   float bz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hz(i), hz(i + vec2(1.0, 0.0)), f.x), mix(hz(i + vec2(0.0, 1.0)), hz(i + vec2(1.0, 1.0)), f.x), f.y); }`;
 const A_PLAT = (s) => s.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');   // tout est posé au sol : pas besoin de normales dans le fichier
 
-/** Les bâtiments d'une tuile : [n u8][hauteur × 4 u8][genre u8][teinte u8] puis n × (x i16, z i16), en pas de 5 cm autour du centre. */
-function tuile(vue, debut, longueur) {
-  const fin = debut + longueur;
-  let sommets = 0;
-  for (let o = debut; o < fin; o += 4 + vue.getUint8(o) * 4) sommets += vue.getUint8(o) * 2;
-  const pos = new Int16Array(sommets * 3), coul = new Uint8Array(sommets * 4), idx = [], c = new THREE.Color();
-  let k = 0;
-  for (let o = debut; o < fin;) {
-    const n = vue.getUint8(o), h4 = vue.getUint8(o + 1), h = h4 * 5, genre = vue.getUint8(o + 2), teinte = vue.getUint8(o + 3), pts = new Array(n * 2);
-    o += 4;
-    for (let i = 0; i < n * 2; i += 2, o += 4) { pts[i] = vue.getInt16(o, true); pts[i + 1] = vue.getInt16(o + 2, true); }
-    let aire = 0;
-    for (let i = 0, j = n - 1; i < n; j = i++) aire += pts[2 * j] * pts[2 * i + 1] - pts[2 * i] * pts[2 * j + 1];
-    if (aire < 0) for (let i = 0, j = n - 1; i < j; i++, j--) for (const d of [0, 1]) { const t = pts[2 * i + d]; pts[2 * i + d] = pts[2 * j + d]; pts[2 * j + d] = t; }
-    c.copy(genre === 1 ? REMPART : TONS[teinte % TONS.length]).multiplyScalar(0.88 + 0.24 * (teinte >> 3) / 31);
-    const r = Math.min(255, c.r * 255), v = Math.min(255, c.g * 255), b = Math.min(255, c.b * 255);
-    for (let i = 0; i < n; i++) {
-      const bas = (k + i) * 3, haut = (k + n + i) * 3, cb = (k + i) * 4, ch = (k + n + i) * 4, j = (i + 1) % n;
-      pos[bas] = pos[haut] = pts[2 * i]; pos[bas + 2] = pos[haut + 2] = pts[2 * i + 1]; pos[haut + 1] = h;
-      coul[cb] = coul[ch] = r; coul[cb + 1] = coul[ch + 1] = v; coul[cb + 2] = coul[ch + 2] = b;
-      coul[cb + 3] = coul[ch + 3] = genre === 1 ? 0 : h4;                 // la hauteur (× 4), pour caler les étages ; 0 = rempart, sans fenêtres
-      idx.push(k + i, k + n + j, k + j, k + i, k + n + i, k + n + j);      // mur, tourné vers le dehors
-    }
-    for (const f of trianguler(pts)) idx.push(k + n + f);                  // toit
-    k += 2 * n;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(coul, 4, true));
-  g.setIndex(new THREE.BufferAttribute(sommets > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
-  g.computeBoundingSphere();
-  return g;
-}
-
-/** Construit la ville. V = data/ville/ville.json ; lueur et temps = les réglages partagés des matières du domaine. */
-export async function creerVille(V, { tactile = false, lueur = { value: 0 }, temps = { value: 0 } } = {}) {
+/** Construit la ville. V = data/ville/ville.json ; lueur et temps = les réglages partagés des matières du domaine ;
+ *  source = geo.photo de projet.json (la photo aérienne), ou rien pour s'en passer. */
+export async function creerVille(V, { tactile = false, lueur = { value: 0 }, temps = { value: 0 }, source = null, anisotropie = 1 } = {}) {
   const lire = (f) => fetch(`data/ville/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); });
-  const [tLignes, tSols, tBati] = await Promise.all([lire(V.lignes.fichier), lire(V.surfaces.fichier), lire(V.batiments.fichier)]);
+  const [tLignes, tSols] = await Promise.all([lire(V.lignes.fichier), lire(V.surfaces.fichier)]);
+  const photo = source && V.geo ? creerPhoto(source, V.geo, { tactile, anisotropie, bruit: BRUIT }) : null;
+  const sousPhoto = { value: 0 };      // 1 quand la photo couvre le sol : la carte dessinée s'efface, les rues ne gardent que leur éclairage du soir
   const groupe = new THREE.Group();
   groupe.name = 'Marrakech';
   const pixel = { value: 0.001 };      // mètres couverts par un pixel, à un mètre de la caméra
@@ -160,6 +123,7 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
   const poser = (g, m, rang) => { const o = new THREE.Mesh(g, m); o.renderOrder = rang; o.frustumCulled = false; o.matrixAutoUpdate = false; groupe.add(o); return o; };
 
   // ------------------------------------------------------------------ sols : quartiers, cultures, vergers, jardins, eau
+  let sols, voies;
   {
     const pos = [], coul = [], genres = [], idx = [], c = new THREE.Color();
     for (const { genre, pts } of contours(tSols, V.centre, V.unite)) {
@@ -196,7 +160,7 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
         if (vGenre < 7.5) diffuseColor.a *= smoothstep(45.0, 260.0, length(vViewPosition));   // de près, le sol garde sa matière`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (vGenre > 7.5) roughnessFactor = 0.4;');
     });
-    poser(g, m, rang);
+    sols = poser(g, m, rang);
   }
 
   // ------------------------------------------------------------------ voies : jamais plus fines qu'un trait net, même vues de très haut
@@ -208,7 +172,7 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     const rang = calque(m, -7, 2);
     retoucher(m, 'voies', (sh) => {
-      Object.assign(sh.uniforms, { uPixel: pixel, uLueur: lueur, uLigne: { value: LIGNES.map((l) => new THREE.Vector4(l[1], l[2], l[3], l[4])) }, uTeinte: { value: LIGNES.map((l) => lin(l[0])) } });
+      Object.assign(sh.uniforms, { uPixel: pixel, uLueur: lueur, uPhoto: sousPhoto, uLigne: { value: LIGNES.map((l) => new THREE.Vector4(l[1], l[2], l[3], l[4])) }, uTeinte: { value: LIGNES.map((l) => lin(l[0])) } });
       sh.vertexShader = `attribute vec3 cote;\nuniform float uPixel;\nuniform vec4 uLigne[${LIGNES.length}];\nuniform vec3 uTeinte[${LIGNES.length}];\nvarying vec3 vTeinte;\nvarying vec2 vTrait;\n` +
         A_PLAT(sh.vertexShader).replace('#include <begin_vertex>', /* glsl */`vec3 transformed = vec3(position);
         {
@@ -219,11 +183,11 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
           vTeinte = uTeinte[c];
           vTrait = vec2(max(l.w, min(1.0, l.x / max(mini, 1e-5))), l.z);       // plus fine qu'un pixel : le trait pâlit au lieu de scintiller
         }`);
-      sh.fragmentShader = 'uniform float uLueur;\nvarying vec3 vTeinte;\nvarying vec2 vTrait;\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', 'diffuseColor = vec4(vTeinte, vTrait.x);')
+      sh.fragmentShader = 'uniform float uLueur;\nuniform float uPhoto;\nvarying vec3 vTeinte;\nvarying vec2 vTrait;\n' + sh.fragmentShader
+        .replace('#include <color_fragment>', 'diffuseColor = vec4(vTeinte, vTrait.x * mix(1.0, uLueur, uPhoto));')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance = vec3(1.0, 0.56, 0.22) * (vTrait.y * uLueur * 1.5);');   // l'éclairage public, le soir
     });
-    poser(geometrieRuban(s), m, rang);
+    voies = poser(geometrieRuban(s), m, rang);
   }
 
   // ------------------------------------------------------------------ trajets d'accès : un ruban lumineux, des tirets qui avancent vers le domaine
@@ -261,70 +225,16 @@ export async function creerVille(V, { tactile = false, lueur = { value: 0 }, tem
     for (const t of trajets) { const oui = !id || t.id === id; t.vif.value = oui ? 1 : 0; t.objet.renderOrder = oui ? -3 : -4; }
   }
 
-  // ------------------------------------------------------------------ bâtiments et remparts, par tuiles d'un kilomètre
-  const mur = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.96, metalness: 0 });
-  retoucher(mur, 'bati', (s) => {
-    s.uniforms.uLueur = lueur;
-    s.vertexShader = 'varying float vHaut;\nvarying vec3 vMonde;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vHaut = position.y * ${V.batiments.pas.toFixed(3)}; vMonde = (modelMatrix * vec4(position, 1.0)).xyz;`);
-    s.fragmentShader = `uniform float uLueur;\nvarying float vHaut;\nvarying vec3 vMonde;\n${BRUIT}\n` + s.fragmentShader
-      .replace('#include <color_fragment>', 'float hBati = vColor.a * 63.75;\n diffuseColor.rgb *= vColor.rgb;')       // la 4e valeur de la couleur porte la hauteur, pas une transparence
-      .replace('#include <normal_fragment_begin>', /* glsl */`#include <normal_fragment_begin>
-        vec3 nMonde = (vec4(normal, 0.0) * viewMatrix).xyz;
-        float dessus = step(0.6, nMonde.y);                                        // toit-terrasse, plus clair ; pied des murs, plus sombre
-        diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.7, 1.0, smoothstep(0.0, 3.2, vHaut)), mix(diffuseColor.rgb, vec3(0.62, 0.55, 0.47), 0.55), dessus);
-        // fenêtres : une trame par étage, qui se fond dans la teinte du mur dès qu'elle serait plus fine que le pixel
-        vec2 trame = vec2(dot(vMonde.xz, vec2(-nMonde.z, nMonde.x)) / 2.7, vHaut / (hBati / max(floor(hBati / 3.1 + 0.3), 1.0)));
-        vec2 carreau = fract(trame) - 0.5;
-        float net = clamp(1.6 - (fwidth(trame.x) + fwidth(trame.y)) * 2.2, 0.0, 1.0) * (1.0 - dessus) * step(2.4, hBati);
-        float fenetre = mix(0.17, step(abs(carreau.x), 0.21) * step(abs(carreau.y + 0.04), 0.2), net) * (1.0 - dessus) * step(2.4, hBati);
-        float allumee = mix(0.3, step(0.7, hz(floor(trame) + 17.0)), net);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.13, 0.16), 0.72 * fenetre);`)
-      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
-        totalEmissiveRadiance += uLueur * (vec3(1.0, 0.55, 0.24) * (0.16 * (1.0 - dessus) * smoothstep(7.0, 0.0, vHaut)) + vec3(1.0, 0.74, 0.42) * (1.5 * fenetre * allumee));`);   // le soir : les rues éclairent le bas des façades, des fenêtres s'allument
-  });
-  // ombres portées au sol : les mêmes volumes, couchés à l'opposé du soleil ; le pochoir évite d'assombrir deux fois
-  const ombre = tactile ? null : new THREE.ShaderMaterial({
-    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
-    uniforms: { uSoleil: { value: new THREE.Vector3(0, 1, 0) }, uForce: { value: 0.36 }, uBrume: brume },
-    vertexShader: /* glsl */`uniform vec3 uSoleil; varying float vLoin;
-      void main() {
-        vec4 m = modelMatrix * vec4(position, 1.0);
-        m.xz -= uSoleil.xz * (m.y / max(uSoleil.y, 0.26));       // soleil bas : l'ombre s'arrête à quatre fois la hauteur
-        m.y = 0.03;
-        vec4 v = viewMatrix * m; vLoin = -v.z;
-        gl_Position = projectionMatrix * v;
-      }`,
-    fragmentShader: 'uniform float uForce; uniform float uBrume; varying float vLoin;\n void main() { gl_FragColor = vec4(0.07, 0.05, 0.09, uForce * exp(-uBrume * uBrume * vLoin * vLoin)); }',
-  });
-  const rangOmbre = ombre ? calque(ombre, -6, 3) : 0;
-  const tuiles = V.batiments.tuiles.map(([ox, oz, debut, longueur]) => ({ ox, oz, debut, longueur, mur: null, ombre: null, montree: false }));
-  const complet = (async () => {
-    const vue = new DataView(tBati), pas = V.batiments.pas;
-    let depuis = performance.now();
-    for (const t of [...tuiles].sort((a, b) => Math.hypot(a.ox - 62, a.oz) - Math.hypot(b.ox - 62, b.oz))) {      // d'abord le voisinage du domaine
-      const g = tuile(vue, t.debut, t.longueur);
-      const faire = (m, rang) => { const o = new THREE.Mesh(g, m); o.position.set(t.ox, 0, t.oz); o.scale.setScalar(pas); o.renderOrder = rang; o.visible = false; o.matrixAutoUpdate = false; o.updateMatrix(); groupe.add(o); return o; };
-      if (ombre) t.ombre = faire(ombre, rangOmbre);
-      t.mur = faire(mur, 0);
-      if (performance.now() - depuis > 9) { await souffler(); depuis = performance.now(); }
-    }
-  })();
-
-  /** À chaque image : largeur des traits, brume, soleil, et les tuiles assez proches pour être vues à travers la brume. */
-  function image(camera, hauteurPixels, densite, versSoleil, jour) {
+  /** À chaque image : largeur des traits, brume, et les tuiles de la photo. */
+  function image(camera, hauteurPixels, densite) {
     pixel.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / hauteurPixels;
     brume.value = densite;
-    if (ombre) { ombre.uniforms.uSoleil.value.copy(versSoleil); ombre.uniforms.uForce.value = 0.36 * jour; }
-    const portee = 2.3 / densite + 800, { x, y, z } = camera.position;
-    let quota = 10;                                   // premières apparitions par image : la carte graphique reçoit les tuiles peu à peu
-    for (const t of tuiles) {
-      if (!t.mur) continue;
-      let vue = (t.ox - x) ** 2 + (t.oz - z) ** 2 + y * y < portee * portee;
-      if (vue && !t.montree) { if (quota-- > 0) t.montree = true; else vue = false; }
-      t.mur.visible = vue;
-      if (t.ombre) t.ombre.visible = vue && jour > 0.03;
-    }
+    if (!photo) return;
+    photo.image(camera, pixel.value, densite);
+    sousPhoto.value = photo.pret() ? 1 : 0;
+    sols.visible = !sousPhoto.value;
+    voies.visible = !sousPhoto.value || lueur.value > 0.01;
   }
 
-  return { groupe, image, choisir, complet };
+  return { groupe, photo, image, choisir, sousPhoto: () => sousPhoto.value === 1 };
 }

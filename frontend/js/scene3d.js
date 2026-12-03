@@ -72,13 +72,14 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   scene.add(gSite.scene);
 
   // au-delà des murs : un sol de terre jusqu'à l'horizon ; un disque près du domaine, puis un anneau pour la plaine vue de très haut
+  const terres = [];
   for (const forme of [new THREE.CircleGeometry(4500, 64), new THREE.RingGeometry(4500, 330000, 64, 6)]) {
     const terre = new THREE.Mesh(forme.rotateX(-Math.PI / 2), matieres.pour({ name: 'Terre_Exterieure' }));
     const uv = forme.attributes.uv, p = forme.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
     terre.position.set(CENTRE.x, -0.06, 0);
     terre.receiveShadow = true;
-    scene.add(terre);
+    scene.add(terre); terres.push(terre);
   }
 
   // ------------------------------------------------------------------ les huit villas : un seul dessin par matière
@@ -143,7 +144,7 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   }
 
   // ------------------------------------------------------------------ rendu : occlusion ambiante, halo des lumières, tons filmiques
-  const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tactile ? 2 : 4, stencilBuffer: !tactile });   // le pochoir sert aux ombres de la ville
+  const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tactile ? 2 : 4 });
   const composer = new EffectComposer(renderer, cible);
   composer.addPass(new RenderPass(scene, camera));
   const gtao = tactile ? null : new GTAOPass(scene, camera, 1, 1);
@@ -151,7 +152,7 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     gtao.updateGtaoMaterial({ radius: 0.75, distanceExponent: 1.2, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 12 });
     gtao.blendIntensity = 0.95;
-    // la ville n'a pas de normales dans ses fichiers : elle s'efface le temps de la passe d'occlusion (qui ne la marquerait pas à cette échelle)
+    // les calques de la ville sont à plat, sans profondeur : ils s'effacent le temps de la passe d'occlusion (la photo du sol, elle, y reste)
     const montrerVille = (oui) => ({ enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {}, render() { if (ville) ville.groupe.visible = oui; } });
     composer.addPass(montrerVille(false));
     composer.addPass(gtao);
@@ -276,10 +277,11 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
 
   // ------------------------------------------------------------------ Marrakech : la carte autour du domaine, chargée à la demande
   let ville = null, ouverture = null;
-  /** Charge la ville (une seule fois) et l'ajoute à la scène ; V = data/ville/ville.json. */
-  function ouvrirVille(V) {
-    ouverture ||= import('./ville.js').then(({ creerVille }) => creerVille(V, { tactile, lueur: matieres.lueur, temps: matieres.temps })).then((v) => {
+  /** Charge la ville (une seule fois) et l'ajoute à la scène ; V = data/ville/ville.json, source = geo.photo de projet.json. */
+  function ouvrirVille(V, source) {
+    ouverture ||= import('./ville.js').then(({ creerVille }) => creerVille(V, { tactile, lueur: matieres.lueur, temps: matieres.temps, source, anisotropie: Math.min(tactile ? 4 : 16, renderer.capabilities.getMaxAnisotropy()) })).then((v) => {
       ville = v; scene.add(v.groupe);
+      if (v.photo) scene.add(v.photo.groupe);
       Object.assign(controles, { maxDistance: 45000, maxTargetRadius: 17000 });      // on peut reculer jusqu'à voir toute la ville, sans la quitter
       controles.cursor.set(V.centre[0], 0, V.centre[1]);
       return v;
@@ -420,13 +422,18 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     controles.update();
     // de haut, la brume s'éclaircit et la vue porte loin : on passe du jardin à la ville entière sans rupture
     const h = Math.max(camera.position.y, 1);
-    scene.fog.density = THREE.MathUtils.clamp(0.12 / h, 1.2e-5, 0.0017);
+    scene.fog.density = THREE.MathUtils.clamp(0.12 / h, 1.2e-5, ville && ville.sousPhoto() ? 0.0008 : 0.0017);   // sur la photo aérienne, la vue porte plus loin
     const pres = THREE.MathUtils.clamp((h - 70) * 0.35, 0.4, 5000);                   // rien n'est plus près : la profondeur reste précise à toutes les échelles
     if (Math.abs(pres - camera.near) > camera.near * 0.03) { camera.near = pres; camera.far = THREE.MathUtils.clamp(5000 + 20 * h, 5000, 340000); camera.updateProjectionMatrix(); }
     controles.screenSpacePanning = h < 150;                                           // de haut, on fait glisser la carte à plat
     if (gtao) gtao.enabled = h < 400;
     vegetal.visible = h < 3000;
-    if (ville) ville.image(camera, renderer.domElement.height, scene.fog.density, directionSoleil, 1 - etat.lueur);
+    if (ville) {
+      ville.image(camera, renderer.domElement.height, scene.fog.density);
+      // sous la photo aérienne, la terre calculée descend : elle ne reste visible qu'au-delà, vers l'horizon
+      const bas = ville.sousPhoto() ? -40 : -0.06;
+      if (terres[0].position.y !== bas) for (const t of terres) t.position.y = bas;
+    }
     // la fiche d'une villa couvre un bord de l'écran : la vue se décale pour garder la villa au milieu du reste
     const my = (marge.bas - marge.haut) / 2;
     if (Math.abs(marge.droite / 2 - marge.x) + Math.abs(my - marge.y) > 0.5) {

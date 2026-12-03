@@ -90,7 +90,7 @@ body:not(.haut) #lieux, body.intro #lieux, body.haut #reperes { opacity: 0; visi
 .lieu.porte, .lieu.ici { margin-top: -14px; padding: 7px 12px; border-radius: 999px; background: rgb(247 242 232 / .95); box-shadow: var(--ombre); font: 600 12.5px/1 var(--texte); color: var(--encre); text-shadow: none; }
 .lieu.porte::after, .lieu.ici::after { top: 100%; bottom: auto; width: 1px; height: 14px; margin-left: 0; border-radius: 0; background: rgb(247 242 232 / .9); box-shadow: none; }
 .lieu.ici { background: var(--encre); color: var(--papier); }
-#credit { position: fixed; z-index: 9; left: var(--marge); bottom: calc(var(--marge) + 54px); font-size: 11px; font-weight: 400; color: rgb(255 250 240 / .9); text-shadow: 0 1px 3px rgb(30 20 8 / .8); pointer-events: none; transition: opacity .5s; }
+#credit { position: fixed; z-index: 9; left: var(--marge); right: var(--marge); bottom: calc(var(--marge) + 54px); font-size: 11px; font-weight: 400; color: rgb(255 250 240 / .9); text-shadow: 0 1px 3px rgb(30 20 8 / .8); pointer-events: none; transition: opacity .5s; }
 body:not(.carte) #credit, body.intro #credit { opacity: 0; visibility: hidden; }
 
 #vues { position: fixed; z-index: 10; left: 50%; bottom: var(--marge); transform: translateX(-50%); max-width: calc(100vw - 2 * var(--marge)); overflow-x: auto; scrollbar-width: none; transition: opacity .5s, visibility 0s; }

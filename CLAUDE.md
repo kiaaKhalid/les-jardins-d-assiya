@@ -18,11 +18,17 @@ structure et les commandes.
 - Pas d'outil de construction : modules ES servis tels quels, Three.js copié dans `frontend/vendor/three` (`npm run three`).
 - `frontend/modeles/*.glb` et `frontend/data/scene.json` sont **générés** par `npm run 3d` : modifier le fichier Blender
   ou `outils/exporter-blender.py`, jamais ces fichiers à la main.
-- `frontend/data/ville/` (Marrakech : rues, bâtiments, trajets) est **généré** par `npm run ville` depuis OpenStreetMap :
+- `frontend/data/ville/` (Marrakech : rues, sols, trajets) est **généré** par `npm run ville` depuis OpenStreetMap :
   modifier `outils/carte-marrakech.js`, jamais ces fichiers à la main. La mention « © les contributeurs
   d'OpenStreetMap » reste visible sur le site (licence ODbL).
-- La ville (`frontend/js/ville.js`) est à plat et sans écriture de profondeur, dessinée dans la passe transparente :
-  l'ordre vient de `renderOrder`. Le brouillard et les plans proche et lointain suivent l'altitude de la caméra.
+- Autour du domaine, le sol est une photo aérienne en tuiles (`frontend/js/photo.js`), lue chez la source de
+  `geo.photo` dans `projet.json`. Changer de source : y changer l'adresse et la mention, et autoriser l'hôte dans
+  `connect-src` (`backend/serveur.js` et `frontend/vercel.json`). Ne pas créer de compte ni de clé : c'est au propriétaire.
+- Pas de bâtiments en volumes autour du domaine : le propriétaire les a refusés (« Minecraft »), il veut le rendu
+  d'une carte satellite.
+- Les calques de la ville (`frontend/js/ville.js` : rues, trajets) sont à plat et sans écriture de profondeur, dessinés
+  dans la passe transparente : l'ordre vient de `renderOrder`. Le brouillard et les plans proche et lointain suivent
+  l'altitude de la caméra.
 - Les matières (`frontend/js/matieres.js`) sont choisies par le nom du matériau Blender.
 - La coupe par niveau dessine l'intérieur des murs en sombre grâce aux faces tournées vers l'extérieur : l'export
   (`orienter`) doit le garantir.

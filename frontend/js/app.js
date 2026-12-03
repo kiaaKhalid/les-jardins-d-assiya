@@ -201,7 +201,7 @@ const lieux = [];
 let carte = null, trajetChoisi = V && V.trajets[0] ? V.trajets[0].id : null;
 /** Charge Marrakech (une seule fois), pose les noms des lieux et ajoute la vue de la ville entière. */
 function ouvrirCarte() {
-  carte ||= scene.ville.ouvrir(V).then(() => {
+  carte ||= scene.ville.ouvrir(V, P.geo.photo).then(() => {
     for (const r of [ICI, ...V.reperes]) {
       const e = document.createElement('span');
       e.className = `lieu ${GENRES[r.id] || ''}`; e.textContent = r.nom;
@@ -265,7 +265,8 @@ if (V) {
   $('#trajets').addEventListener('click', (e) => { const b = e.target.closest('[data-trajet]'); if (b && carte) choisirTrajet(b.dataset.trajet); });
   $('#suivre').addEventListener('click', () => { scene.ville.choisir(trajetChoisi); scene.suivre(V.trajets.find((t) => t.id === trajetChoisi).points); });
   $('#itineraire').href = `https://www.google.com/maps/dir/?api=1&destination=${P.geo.latitude},${P.geo.longitude}`;
-  $('#credit').textContent = V.attribution;
+  $('#credit').textContent = [V.attribution, P.geo.photo && P.geo.photo.mention].filter(Boolean).join(' · ');
+  $('#mentionPhoto').textContent = P.geo.photo ? ` Photo aérienne : ${P.geo.photo.mention}.` : '';
 }
 
 // ------------------------------------------------------------------ rubriques : le projet, l'avancement, les plans, la galerie

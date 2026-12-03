@@ -37,7 +37,8 @@ const MAX_PHOTOS_RESERVE = 6; // par réserve, avant et après correction
 const MAX_DOCUMENTS = 20; // par villa
 const IMAGES = ['image/jpeg', 'image/png', 'image/webp'];
 // 'wasm-unsafe-eval' et worker-src blob: : le décodeur des modèles 3D (Draco) tourne en WebAssembly dans un worker
-const SITE_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+// connect-src : l'adresse des tuiles de la photo aérienne (geo.photo de frontend/data/projet.json)
+const SITE_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' blob: https://server.arcgisonline.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const ADMIN_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 function lireConfig(env = process.env) {

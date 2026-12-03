@@ -22,7 +22,7 @@ comptes se créent dans Paramètres. Sans base configurée, tout est rangé dans
 |---|---|
 | `frontend/` | Le site (HTML, CSS, modules JS, Three.js copié dans `vendor/`) : aucun outil de construction |
 | `frontend/admin/` | La page admin : travaux, planning, prestataires, réserves, clients et paiements, historique |
-| `frontend/data/` | `projet.json` (fiche du projet), `avancement.json` (postes de départ, secours sans serveur), `scene.json` (généré), `ville/` (Marrakech, généré) |
+| `frontend/data/` | `projet.json` (fiche du projet), `avancement.json` (postes de départ, secours sans serveur), `scene.json` (généré), `ville/` (rues, sols et trajets de Marrakech, généré) |
 | `frontend/modeles/` | Les modèles 3D `villa.glb`, `site.glb`, `modeles.glb` (générés) |
 | `backend/` | Le serveur Express : site, API publique (`/api/avancement`, `/api/ventes`, `/api/photos/:id`) et API admin |
 | `base-de-donnees/` | Schéma PostgreSQL, copie de la base locale vers une base en ligne (voir son README) |
@@ -47,21 +47,31 @@ et les voitures en instances. `outils/exporter-blender.py` oriente les faces, li
 en Draco. Les matières sont refaites dans `frontend/js/matieres.js` à partir du **nom du matériau Blender** : renommer
 un matériau dans Blender demande de renommer sa clé dans ce fichier.
 
-Le sol, les matières et le ciel sont calculés, sans image satellite : rien ne pixellise en approchant. Les plans du book
-sont en WebP 300 dpi, avec zoom.
+Dans le domaine, le sol, les matières et le ciel sont calculés : rien ne pixellise en approchant. Autour, le sol est une
+photo aérienne (voir plus bas). Les plans du book sont en WebP 300 dpi, avec zoom.
 
 ## Marrakech et l'accès
 
-Toute la ville est dessinée en 3D autour du domaine : rues, bâtiments, remparts, jardins, palmeraie, aéroport. La
-rubrique « Accès » trace le trajet en voiture depuis la gare et depuis l'aéroport jusqu'au portail, et le survole.
+Le domaine est posé sur une photo aérienne de Marrakech, comme sur une carte en ligne : de la ville entière jusqu'aux
+champs voisins, les tuiles s'affinent à mesure qu'on approche. La rubrique « Accès » trace le trajet en voiture depuis
+la gare et depuis l'aéroport jusqu'au portail, et le survole. Le soir, les rues s'allument.
 
-- **Source** : OpenStreetMap, licence ODbL. La mention « © les contributeurs d'OpenStreetMap » doit rester visible
-  sur le site (elle l'est, en bas de la carte et dans le volet « Accès »).
+- **Photo aérienne** (`frontend/js/photo.js`) : tuiles lues en direct chez la source réglée dans `projet.json`
+  (`geo.photo` : adresse, zooms, mention). Aujourd'hui Esri World Imagery, par son adresse sans clé. **Avant la mise en
+  ligne**, le propriétaire vérifie les conditions d'Esri pour un site commercial et, s'il le faut, prend une clé (ou une
+  autre source) : l'adresse se change dans `geo.photo`, et le nouvel hôte s'autorise dans `connect-src`
+  (`backend/serveur.js` et `frontend/vercel.json`). La mention de la source reste affichée sur le site.
+- **Finesse** : celle de la source, environ 50 cm par pixel à Tassoultant, 25 cm en ville. De tout près, les contours
+  sont renforcés et un grain calculé remplace le flou. Si la source ne répond pas, une carte dessinée (sols et rues) la
+  remplace.
+- **Rues, trajets, repères** : OpenStreetMap, licence ODbL. La mention « © les contributeurs d'OpenStreetMap » doit
+  rester visible sur le site (elle l'est, en bas de la carte et dans le volet « Accès »).
 - `outils/carte-marrakech.js` (`npm run ville`) écrit `frontend/data/ville/` : `ville.json` (repères, trajets,
-  voisinage du domaine) et trois fichiers binaires (rues, surfaces, bâtiments). Le dessin est dans `frontend/js/ville.js`.
+  voisinage du domaine, passage des coordonnées à la scène) et deux fichiers binaires (rues, surfaces). Le dessin est
+  dans `frontend/js/ville.js`.
 - Le domaine est posé sur la carte par `geo.origine` de `projet.json` (latitude, longitude, cap de l'axe de la voie).
-- **Estimé, pas mesuré** : la hauteur des bâtiments quand la carte ne la donne pas, et les durées (vitesses moyennes
-  par type de rue, hors circulation). Les distances sont mesurées sur le tracé.
+- **Estimé, pas mesuré** : les durées (vitesses moyennes par type de rue, hors circulation). Les distances sont
+  mesurées sur le tracé.
 - La carte se charge après le domaine sur ordinateur, et à l'ouverture de « Accès » sur téléphone. Sans elle, le site
   marche comme avant.
 
@@ -81,5 +91,7 @@ Sans serveur, le site reste utilisable : il affiche `frontend/data/avancement.js
 
 - **Numérotation des lots** : provisoire (1 à 4 au nord de la voie en entrant, 5 à 8 au sud), dans `frontend/data/projet.json`.
 - **Surfaces** : absentes du book d'exécution, affichées « non renseigné ».
-- **Alentours** : rues, bâtiments et vergers voisins viennent de la carte ; les oliviers et palmiers isolés autour
-  des murs restent du décor.
+- **Alentours** : le voisinage est celui de la photo aérienne ; les oliviers et palmiers isolés autour des murs
+  restent du décor.
+- **Source de la photo aérienne** : conditions d'usage à vérifier par le propriétaire avant la mise en ligne (voir
+  « Marrakech et l'accès »).

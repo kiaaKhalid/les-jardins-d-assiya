@@ -1,12 +1,12 @@
 'use strict';
 
 /*
- * Marrakech en données compactes pour la vue 3D : routes, bâtiments, espaces verts, remparts, repères,
+ * Marrakech en données compactes pour la vue 3D : routes, espaces verts, repères, abords du domaine,
  * et les trajets en voiture de la gare et de l'aéroport jusqu'à l'entrée du domaine.
  * Source : OpenStreetMap (© les contributeurs d'OpenStreetMap, licence ODbL), lue par l'API Overpass.
  *   npm run ville              réutilise les téléchargements rangés dans .cache/osm/
  *   npm run ville -- --frais   retélécharge tout
- * Sortie : frontend/data/ville/ville.json, lignes.bin, batiments.bin, surfaces.bin
+ * Sortie : frontend/data/ville/ville.json, lignes.bin, surfaces.bin (les bâtiments, eux, se voient sur la photo aérienne)
  * Repère : celui de la scène 3D (mètres, origine et axes du domaine), posé sur le terrain par « geo.origine »
  * de frontend/data/projet.json.
  */
@@ -125,7 +125,6 @@ function bord(dehors, dedans) {
   const v = DOMAINE[1];
   return a[0] > v.min[0] && a[0] < v.max[0] && (Math.abs(a[1] - v.max[1]) < 0.05 || Math.abs(a[1] - v.min[1]) < 0.05) ? [AXE_VOIE, a[1]] : a;
 }
-const hasard = (n) => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 /** Anneaux extérieurs d'une relation multipolygone : les tronçons sont recousus bout à bout. */
 function anneaux(relation) {
@@ -262,45 +261,15 @@ async function principal() {
     return { id, nom, depart: lieu.nom, km: Math.round(m / 100) / 10, minutes: Math.round(secondes / 60), points: pts.map(([x, z]) => [Math.round(x * 10) / 10, Math.round(z * 10) / 10]) };
   });
 
-  // --- bâtiments (et remparts de la médina, en murs épais)
-  const bats = []; // { p, h, g } g : 0 bâtiment, 1 rempart
+  // --- bâtiments réels : seulement leur emprise, pour que le décor planté autour du domaine les évite
+  const bats = []; // { p, cx, cz }
   for (const w of batiments.elements) {
-    const t = w.tags || {};
     if (!w.geometry || w.geometry.length < 4 || !dansEmprise(w.geometry[0])) continue;
     let p = simplifier(w.geometry.map(versScene), 0.3);
     if (p.length > 3 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p = p.slice(0, -1);
-    if (p.length < 3 || p.length > 250) continue;
-    const a = aire(p);
-    if (Math.abs(a) < 12) continue;
-    if (a < 0) p.reverse(); // sens direct : le site en déduit la face extérieure des murs
+    if (p.length < 3 || p.length > 250 || Math.abs(aire(p)) < 12) continue;
     const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
-    if (dansDomaine([cx, cz])) continue;
-    // hauteur : celle de la carte si elle y est ; sinon estimée d'après l'emprise et le type (décor, pas un relevé)
-    const r = hasard(w.id), s = Math.abs(a);
-    let h = parseFloat(t.height) || (parseFloat(t['building:levels']) * 3.1 + 0.6) || 0;
-    if (!h) {
-      if (/^(roof|gazebo|shed|greenhouse|service)$/.test(t.building)) h = 3;
-      else if (t.building === 'apartments') h = 13 + 3.1 * Math.floor(r * 2);
-      else if (/^(house|detached|terrace)$/.test(t.building)) h = 6.6;
-      else if (s < 40) h = 3.3;
-      else if (s < 450) h = 6.6 + 3.1 * Math.floor(r * 2.3);
-      else if (s < 3000) h = 9.7 + 3.1 * Math.floor(r * 2);
-      else h = 11 + 4 * r;
-    }
-    bats.push({ p, h: Math.min(60, Math.max(2.5, h)), g: 0, cx, cz });
-  }
-  for (const w of surfaces.elements) {
-    const t = w.tags || {};
-    if (w.type !== 'way' || !w.geometry || (t.barrier !== 'city_wall' && t.historic !== 'city_wall')) continue;
-    const pts = simplifier(w.geometry.map(versScene), 0.5);
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], l = Math.hypot(bx - ax, bz - az);
-      if (l < 0.5) continue;
-      const nx = -(bz - az) / l * 1.1, nz = (bx - ax) / l * 1.1, ex = (bx - ax) / l * 0.6, ez = (bz - az) / l * 0.6;
-      let p = [[ax - ex + nx, az - ez + nz], [bx + ex + nx, bz + ez + nz], [bx + ex - nx, bz + ez - nz], [ax - ex - nx, az - ez - nz]];
-      if (aire(p) < 0) p.reverse();
-      bats.push({ p, h: 8.5, g: 1, cx: (ax + bx) / 2, cz: (az + bz) / 2 });
-    }
+    if (!dansDomaine([cx, cz])) bats.push({ p, cx, cz });
   }
 
   // --- surfaces
@@ -357,32 +326,6 @@ async function principal() {
   });
   const oSurfs = ecrire('surfaces.bin', mSurfs);
 
-  // batiments.bin, rangé par tuile d'un kilomètre : n (u8), hauteur en quarts de mètre (u8), genre (u8), teinte (u8),
-  // puis n × (x, z) en i16, en pas de 5 cm depuis le centre de la tuile
-  const TUILE = 1000, PAS = 0.05;
-  const parTuile = new Map();
-  for (const x of bats) {
-    const col = Math.floor((x.cx - min[0]) / TUILE), lig = Math.floor((x.cz - min[1]) / TUILE), cle = `${col},${lig}`;
-    if (!parTuile.has(cle)) parTuile.set(cle, { col, lig, liste: [] });
-    parTuile.get(cle).liste.push(x);
-  }
-  const mBats = [], tuiles = [];
-  let decalage = 0, nBats = 0, k = 0;
-  for (const t of parTuile.values()) {
-    const ox = min[0] + (t.col + 0.5) * TUILE, oz = min[1] + (t.lig + 0.5) * TUILE;
-    const debut = decalage;
-    for (const x of t.liste) {
-      const pts = x.p.map(([px, pz]) => [Math.round((px - ox) / PAS), Math.round((pz - oz) / PAS)]);
-      if (pts.some(([px, pz]) => Math.abs(px) > 32767 || Math.abs(pz) > 32767)) continue;
-      const tampon = Buffer.alloc(4 + pts.length * 4);
-      tampon.writeUInt8(pts.length, 0); tampon.writeUInt8(Math.round(x.h * 4), 1); tampon.writeUInt8(x.g, 2); tampon.writeUInt8(Math.floor(hasard(k++) * 256), 3);
-      pts.forEach(([px, pz], i) => { tampon.writeInt16LE(px, 4 + i * 4); tampon.writeInt16LE(pz, 6 + i * 4); });
-      mBats.push(tampon); decalage += tampon.length; nBats++;
-    }
-    if (decalage > debut) tuiles.push([Math.round(ox), Math.round(oz), debut, decalage - debut]);
-  }
-  const oBats = ecrire('batiments.bin', mBats);
-
   // --- abords du domaine : ce que le décor planté doit éviter (voies et bâtiments réels à moins de 600 m)
   const pres = ([x, z]) => Math.hypot(x - 62, z) < 600;
   const proches = { voies: [], batiments: [] };
@@ -397,12 +340,12 @@ async function principal() {
     attribution: '© les contributeurs d’OpenStreetMap',
     licence: 'ODbL',
     donnees: dateDonnees,
-    note: 'Fichier généré par « npm run ville » : ne pas le modifier à la main. Hauteurs des bâtiments estimées quand la carte ne les donne pas ; durées des trajets hors trafic.',
+    note: 'Fichier généré par « npm run ville » : ne pas le modifier à la main. Durées des trajets hors trafic. « geo » : [longitude et latitude de l’origine, puis a, b, c, d] avec x = Δlon·a + Δlat·b et z = Δlon·c + Δlat·d.',
+    geo: [geo.longitude, geo.latitude, KX * S, KY * C, KX * C, -KY * S],
     emprise: { min: min.map(Math.floor), max: max.map(Math.ceil) },
     centre, unite,
     lignes: { fichier: 'lignes.bin', n: nLignes },
     surfaces: { fichier: 'surfaces.bin', n: mSurfs.length, genres: Object.keys(SURFACES) },
-    batiments: { fichier: 'batiments.bin', n: nBats, pas: PAS, tuiles },
     reperes: lieux,
     trajets,
     proches,
@@ -417,10 +360,13 @@ async function principal() {
     const fin = t.points[t.points.length - 1];
     assert(fin[0] === ENTREE[2][0] && fin[1] === ENTREE[2][1], `trajet ${t.id} : n'arrive pas au portail`);
   }
-  assert(nBats > 50000 && nLignes > 10000 && mSurfs.length > 1000, 'données incomplètes');
+  assert(nLignes > 10000 && mSurfs.length > 1000, 'données incomplètes');
+  // le site place les tuiles de la photo aérienne avec « geo » : il doit redonner les mêmes mètres que versScene
+  const essai = { lat: geo.latitude + 0.07, lon: geo.longitude - 0.09 }, [ex, ez] = versScene(essai), [lon0, lat0, ga, gb, gc, gd] = ville.geo;
+  assert(Math.hypot((essai.lon - lon0) * ga + (essai.lat - lat0) * gb - ex, (essai.lon - lon0) * gc + (essai.lat - lat0) * gd - ez) < 0.01, 'geo ne correspond pas à versScene');
   const Ko = (o) => `${Math.round(o / 1024)} Ko`;
   console.log(`[ville] données du ${dateDonnees} · unité ${unite} m · emprise ${ville.emprise.min} → ${ville.emprise.max}`);
-  console.log(`[ville] ${nLignes} lignes (${Ko(oLignes)}), ${nBats} bâtiments en ${tuiles.length} tuiles (${Ko(oBats)}), ${mSurfs.length} surfaces (${Ko(oSurfs)}), ville.json ${Ko(oVille)}`);
+  console.log(`[ville] ${nLignes} lignes (${Ko(oLignes)}), ${mSurfs.length} surfaces (${Ko(oSurfs)}), ville.json ${Ko(oVille)}`);
   for (const t of trajets) console.log(`[ville] ${t.nom} : ${t.km} km, environ ${t.minutes} min, ${t.points.length} points`);
   console.log(`[ville] abords : ${proches.voies.length} tronçons, ${proches.batiments.length} bâtiments`);
 }
