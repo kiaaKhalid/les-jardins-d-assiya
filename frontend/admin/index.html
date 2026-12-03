@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Les Jardins d’Assiya · Admin</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<section id="connexion" class="connexion" hidden>
+  <div class="connexion-visuel" aria-hidden="true">
+    <div class="plan"></div>
+    <p>8 villas · Tassoultant, Marrakech</p>
+  </div>
+  <form class="connexion-form">
+    <p class="marque">Les Jardins d’Assiya</p>
+    <h1>Avancement des travaux</h1>
+    <p class="intro">Saisie réservée à l'équipe du chantier. Les chiffres enregistrés s'affichent sur le site, villa par villa.</p>
+    <label for="nomAuteur">Nom d'utilisateur</label>
+    <input id="nomAuteur" class="champ-connexion" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="2" maxlength="40" required aria-describedby="aideNom">
+    <p class="aide" id="aideNom">Chaque personne a son compte : son nom s'inscrit dans l'historique des modifications.</p>
+    <label for="mdp">Mot de passe</label>
+    <div class="mdp-champ">
+      <input id="mdp" type="password" autocomplete="current-password" required>
+      <button type="button" id="voirMdp" class="voir-mdp" aria-label="Afficher le mot de passe" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="barre" d="M4 4l16 16"/></svg></button>
+    </div>
+    <button class="bouton principal" type="submit">Se connecter</button>
+    <p class="message erreur" role="alert"></p>
+  </form>
+</section>
+
+<div id="travaux" class="coque" hidden>
+  <aside class="cote">
+    <div class="cote-haut">
+      <p class="marque">Les Jardins d’Assiya</p>
+      <p class="sous-marque">Travaux et ventes</p>
+    </div>
+    <div class="domaine">
+      <p class="libelle" id="libelleDomaine">Domaine</p>
+      <p class="chiffre" id="totalDomaine">—</p>
+      <p class="meta" id="detailDomaine"></p>
+      <p class="meta retard" id="retardDomaine" hidden></p>
+    </div>
+    <nav id="villas" class="villas" aria-label="Villas"></nav>
+    <button type="button" class="cote-reglages" id="ouvrirReglages" aria-current="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      Paramètres
+    </button>
+    <p class="connecte" id="connecte"></p>
+    <div class="cote-bas">
+      <a href="/">Voir le site</a>
+      <button type="button" id="deconnexion">Se déconnecter</button>
+    </div>
+  </aside>
+
+  <main class="principal-zone">
+    <div id="vueVilla">
+    <header class="entete">
+      <div>
+        <h1 id="titreVilla"></h1>
+        <p class="meta" id="metaVilla"></p>
+      </div>
+      <div class="synthese">
+        <p class="chiffre" id="totalVilla">—</p>
+        <p class="meta" id="detailVilla"></p>
+      </div>
+    </header>
+    <div class="alertes" id="alertes" role="region" aria-label="Alertes de la villa" hidden></div>
+    <p class="aucun-acces" id="aucunAcces" role="status" hidden>Aucune section ouverte pour ce compte : voyez avec le gestionnaire des accès.</p>
+    <div class="onglets" role="tablist" aria-label="Volets de la villa">
+      <button type="button" role="tab" id="ongletTravaux" aria-controls="saisie" aria-selected="true" data-onglet="travaux">Travaux</button>
+      <button type="button" role="tab" id="ongletPlanning" aria-controls="planning" aria-selected="false" tabindex="-1" data-onglet="planning">Planning</button>
+      <button type="button" role="tab" id="ongletPrestataires" aria-controls="prestataires" aria-selected="false" tabindex="-1" data-onglet="prestataires">Prestataires</button>
+      <button type="button" role="tab" id="ongletReserves" aria-controls="reserves" aria-selected="false" tabindex="-1" data-onglet="reserves">Réserves</button>
+      <button type="button" role="tab" id="ongletVente" aria-controls="vente" aria-selected="false" tabindex="-1" data-onglet="vente">Client et paiements</button>
+      <button type="button" role="tab" id="ongletHistorique" aria-controls="historique" aria-selected="false" tabindex="-1" data-onglet="historique">Historique</button>
+    </div>
+
+    <form id="saisie" role="tabpanel" aria-labelledby="ongletTravaux" novalidate>
+      <div class="ruban" id="ruban" role="img"></div>
+      <p class="aide">Glissez le curseur ou tapez le chiffre : pourcentage réalisé, ou nombre d'éléments posés pour les salles de bain, les dressings et les portes. Sans chiffre, le poste reste « Non renseigné ». Le bouton image de chaque poste ouvre sa description et ses photos.</p>
+      <ol class="postes" id="postes"></ol>
+      <div class="barre-enregistrer">
+        <p class="message" id="etat" role="status"></p>
+        <button class="bouton" type="button" id="annuler">Annuler</button>
+        <button class="bouton principal" type="submit" id="enregistrer">Enregistrer</button>
+      </div>
+    </form>
+
+    <section id="planning" role="tabpanel" aria-labelledby="ongletPlanning" hidden>
+      <p class="aide">Entreprise responsable, début et fin prévus de chaque poste. Un poste est en retard quand sa date de fin est passée et qu'il n'est pas terminé dans la saisie des travaux.</p>
+      <div class="defile"><table class="tableau planning">
+        <thead><tr><th scope="col">N°</th><th scope="col">Poste</th><th scope="col">Entreprise</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Durée</th><th scope="col">Avancement</th><th scope="col">État</th></tr></thead>
+        <tbody id="lignesPlanning"></tbody>
+      </table></div>
+      <div class="barre-enregistrer">
+        <p class="message etat-suivi" role="status"></p>
+        <button class="bouton annuler-suivi" type="button">Annuler</button>
+        <button class="bouton principal enregistrer-suivi" type="button">Enregistrer</button>
+      </div>
+    </section>
+
+    <section id="prestataires" role="tabpanel" aria-labelledby="ongletPrestataires" hidden>
+      <p class="aide">Montant du marché de chaque poste et ses trois échéances : 50 %, 40 % et 10 %. L'entreprise se choisit dans le planning. Une échéance non payée à sa date passe en rouge.</p>
+      <div class="defile"><table class="tableau prestataires">
+        <thead><tr><th scope="col">N°</th><th scope="col">Poste et entreprise</th><th scope="col">Montant du marché (DH)</th><th scope="col">1re échéance</th><th scope="col">2e échéance</th><th scope="col">3e échéance</th></tr></thead>
+        <tbody id="lignesPrestataires"></tbody>
+      </table></div>
+      <p class="total-marches" id="totalMarches"></p>
+      <div class="barre-enregistrer">
+        <p class="message etat-suivi" role="status"></p>
+        <button class="bouton annuler-suivi" type="button">Annuler</button>
+        <button class="bouton principal enregistrer-suivi" type="button">Enregistrer</button>
+      </div>
+    </section>
+
+    <section id="reserves" role="tabpanel" aria-labelledby="ongletReserves" hidden>
+      <div class="blocs">
+        <form id="formReserve" class="bloc" novalidate>
+          <h2>Nouvelle réserve</h2>
+          <div class="champs">
+            <p class="champ"><label for="natureReserve">Nature</label><select id="natureReserve"><option value="defaut">Défaut</option><option value="modification">Modification à faire</option></select></p>
+            <p class="champ"><label for="posteReserve">Poste</label><select id="posteReserve"></select></p>
+            <p class="champ large"><label for="descriptionReserve">Description</label><textarea id="descriptionReserve" rows="3" maxlength="1000" placeholder="Ce qui ne va pas, où, ce qu'il faut reprendre"></textarea></p>
+          </div>
+          <div class="bloc-pied">
+            <p class="message" id="etatReserve" role="status"></p>
+            <button class="bouton principal" type="submit">Ajouter</button>
+          </div>
+        </form>
+
+        <div class="bloc">
+          <h2>PV de réception</h2>
+          <p class="aide">PDF ou photo du procès-verbal signé, 4 Mo au plus par fichier.</p>
+          <ol class="documents" id="documents"></ol>
+          <div class="bloc-pied">
+            <p class="message" id="etatDocument" role="status"></p>
+            <button class="bouton" type="button" id="ajouterDocument">Ajouter un PV</button>
+          </div>
+          <input type="file" id="fichierDocument" accept="application/pdf,image/*" hidden>
+        </div>
+      </div>
+      <ol class="reserves" id="listeReserves"></ol>
+      <input type="file" id="fichiersReserve" accept="image/*" multiple hidden>
+    </section>
+
+    <section id="historique" role="tabpanel" aria-labelledby="ongletHistorique" hidden>
+      <p class="aide">Chaque enregistrement fait dans l'admin pour cette villa : qui, quand, quoi.</p>
+      <ol class="journal" id="journal" aria-live="polite"></ol>
+    </section>
+
+    <section id="vente" role="tabpanel" aria-labelledby="ongletVente" hidden>
+      <div class="releve">
+        <div class="releve-haut">
+          <div>
+            <p class="libelle">Payé</p>
+            <p class="somme" id="sommePayee">—</p>
+          </div>
+          <div class="droite">
+            <p class="libelle">Reste à payer</p>
+            <p class="somme reste" id="sommeReste">—</p>
+          </div>
+          <div class="droite">
+            <p class="libelle">Prix de vente</p>
+            <p class="somme" id="sommePrix">—</p>
+          </div>
+        </div>
+        <div class="paiement-ligne">
+          <div class="barre-paiement" id="barrePaiement" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <b id="pctPaiement">—</b>
+        </div>
+        <p class="releve-bas" id="detailVente"></p>
+        <p class="releve-prochain" id="prochainVente"></p>
+      </div>
+
+      <div class="blocs">
+        <form id="formVente" class="bloc" novalidate>
+          <h2>Client et prix</h2>
+          <div class="champs">
+            <p class="champ"><label for="prenom">Prénom</label><input id="prenom" maxlength="80" autocomplete="off"></p>
+            <p class="champ"><label for="nom">Nom</label><input id="nom" maxlength="80" autocomplete="off"></p>
+            <p class="champ large"><label for="prixVente">Prix de vente (DH)</label><input id="prixVente" inputmode="numeric" autocomplete="off" placeholder="0"></p>
+            <p class="champ"><label for="prochainDate">Prochain paiement : date</label><input id="prochainDate" type="date"></p>
+            <p class="champ"><label for="prochainMontant">Montant (DH)</label><input id="prochainMontant" inputmode="numeric" autocomplete="off" placeholder="0"></p>
+          </div>
+          <div class="bloc-pied">
+            <p class="message" id="etatVente" role="status"></p>
+            <button class="bouton principal" type="submit" id="enregistrerVente">Enregistrer</button>
+          </div>
+        </form>
+
+        <div class="bloc">
+          <h2>Paiements</h2>
+          <form id="formPaiement" class="ajout" novalidate>
+            <p class="champ"><label for="datePaiement">Date</label><input id="datePaiement" type="date" required></p>
+            <p class="champ"><label for="montantPaiement">Montant (DH)</label><input id="montantPaiement" inputmode="numeric" autocomplete="off" placeholder="0"></p>
+            <p class="champ"><label for="notePaiement">Note</label><input id="notePaiement" maxlength="200" autocomplete="off" placeholder="Virement, chèque"></p>
+            <button class="bouton principal" type="submit">Ajouter</button>
+          </form>
+          <p class="message" id="etatPaiement" role="status"></p>
+          <ol class="paiements" id="paiements"></ol>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <section id="reglages" class="reglages" hidden aria-labelledby="titreReglages">
+      <header class="entete">
+        <div>
+          <h1 id="titreReglages">Paramètres</h1>
+          <p class="meta" id="metaReglages">Postes du tableau d'avancement, comptes et accès</p>
+        </div>
+      </header>
+      <section class="bloc comptes" aria-labelledby="titreComptes">
+        <h2 id="titreComptes">Comptes et accès</h2>
+        <p class="aide" id="aideComptes">Chaque personne se connecte avec son nom d'utilisateur et son mot de passe ; son nom s'inscrit dans l'historique. Un nouveau mot de passe ferme les sessions ouvertes de ce compte.</p>
+        <ul class="liste-comptes" id="comptes"></ul>
+        <form id="formCompte" class="ajout" novalidate>
+          <p class="champ"><label for="nouvelIdentifiant">Nom d'utilisateur</label><input id="nouvelIdentifiant" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></p>
+          <p class="champ"><label for="nouveauMdp">Mot de passe (8 caractères au moins)</label><input id="nouveauMdp" type="password" maxlength="200" autocomplete="new-password"></p>
+          <button class="bouton principal" type="submit">Ajouter le compte</button>
+        </form>
+        <p class="message" id="etatComptes" role="status"></p>
+      </section>
+
+      <div id="postesReglages">
+      <p class="aide">Les postes s'affichent dans cet ordre sur le site et dans la saisie de chaque villa. Pourcentage : de 0 à 100 %. Nombre d'éléments : salles de bain, portes, dressings… Un poste retiré garde ses chiffres : remis plus tard, ils reviennent. Rien ne change sur le site avant « Publier ».</p>
+      <ol class="liste-reglages" id="listeReglages"></ol>
+      <div class="reglages-outils">
+        <button class="bouton" type="button" id="ajouterPoste">Ajouter un poste</button>
+        <button class="bouton lien" type="button" id="listeDepart">Reprendre la liste de départ</button>
+      </div>
+      <div class="barre-enregistrer">
+        <p class="message" id="etatReglages" role="status"></p>
+        <button class="bouton" type="button" id="annulerReglages">Annuler</button>
+        <button class="bouton principal" type="button" id="publierReglages">Publier</button>
+      </div>
+      </div>
+
+    </section>
+  </main>
+</div>
+<dialog id="fenetre" class="fenetre" aria-labelledby="fenetreTitre">
+  <div class="fenetre-entete">
+    <div>
+      <p class="meta" id="fenetreMeta"></p>
+      <h2 id="fenetreTitre"></h2>
+    </div>
+    <button type="button" class="effacer" id="fermerFenetre" aria-label="Fermer">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <p class="aide">Description et photos s'affichent sur le site, dans l'avancement de la villa.</p>
+  <label for="description">Description</label>
+  <textarea id="description" rows="5" maxlength="2000" placeholder="Ce qui est fait, ce qui reste, les remarques du chantier"></textarea>
+  <div class="photos-entete">
+    <h3>Photos</h3>
+    <span class="meta" id="comptePhotos"></span>
+  </div>
+  <div class="photos" id="photos"></div>
+  <input type="file" id="fichiers" accept="image/*" multiple hidden>
+  <div class="bloc-pied">
+    <p class="message" id="etatNote" role="status"></p>
+    <button class="bouton" type="button" id="fermerNote">Fermer</button>
+    <button class="bouton principal" type="button" id="enregistrerNote">Enregistrer</button>
+  </div>
+</dialog>
+<script src="admin.js"></script>
+</body>
+</html>

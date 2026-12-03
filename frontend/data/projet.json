@@ -1,0 +1,67 @@
+{
+ "projet": {
+  "nom": "Les Jardins d’Assiya",
+  "accroche": "Huit villas contemporaines avec piscine, dans un domaine clos",
+  "commune": "Tassoultant, Marrakech",
+  "situation": "Cercle de L’Oudaya, commune de Tassoultant · propriété dite El Hamri 6",
+  "maitreOuvrage": "Sté Assinaya Promotion",
+  "representants": ["M. Daniel Daoudi", "M. Said Yatti"],
+  "architecte": "Sebai Mounir, architecte ENAUT",
+  "agence": "Agence d’Architecture, d’Urbanisme et de Décoration (AAUD), Marrakech",
+  "villas": 8,
+  "niveaux": "R+1",
+  "source": "Book d’exécution, indice F-D du 20/03/2025 (59 planches) ; rendus et film de l’agence."
+ },
+ "villa": {
+  "note": "Pièces, hauteurs et matériaux relevés sur le book d’exécution. Les surfaces n’y figurent pas : non renseignées.",
+  "hauteurs": {"rdc": 3.8, "etage": 3.4, "acrotere": 8.5},
+  "niveaux": [
+   {"id": "rdc", "nom": "Rez-de-chaussée", "hsp": 3.8, "coupe": 3.7, "plan": "img/plans/rdc.webp",
+    "pieces": ["Salon européen avec cheminée", "Salle à manger", "Cuisine américaine", "Chambre 1", "Chambre 2", "2 salles de bain", "WC invités", "Terrasse couverte"]},
+   {"id": "etage", "nom": "Étage", "hsp": 3.4, "coupe": 7.5, "plan": "img/plans/etage.webp",
+    "pieces": ["Suite parentale avec dressing et salle de bain", "Chambre 3 avec dressing et salle de bain", "Terrasse couverte", "Terrasse non couverte", "Pergola"]}
+  ],
+  "exterieur": ["Piscine avec plage immergée", "Deck en bois", "Salon en contrebas avec brasero", "Jardin clos", "2 places de stationnement", "Local technique"],
+  "materiaux": [
+   "Peinture monocouche Jotun S1010-Y30R",
+   "Habillage en marbre Volubilis, joints creux de 6 mm",
+   "Garde-corps en verre extra clair",
+   "Menuiseries en aluminium",
+   "Bardage composite brun",
+   "Tôle aluminium Alucobond 7016"
+  ],
+  "planches": [
+   {"nom": "Plan de masse", "image": "img/plans/masse.webp"},
+   {"nom": "Rez-de-chaussée", "image": "img/plans/rdc.webp"},
+   {"nom": "Étage", "image": "img/plans/etage.webp"},
+   {"nom": "Toiture-terrasse", "image": "img/plans/terrasse.webp"},
+   {"nom": "Façade principale", "image": "img/plans/facade-principale.webp"},
+   {"nom": "Façade arrière", "image": "img/plans/facade-arriere.webp"},
+   {"nom": "Façade droite", "image": "img/plans/facade-droite.webp"},
+   {"nom": "Façade gauche", "image": "img/plans/facade-gauche.webp"},
+   {"nom": "Coupe A-A", "image": "img/plans/coupe-aa.webp"},
+   {"nom": "Coupe B-B", "image": "img/plans/coupe-bb.webp"}
+  ],
+  "visuels": "Visuels d’ambiance non contractuels."
+ },
+ "galerie": [
+  {"nom": "L’entrée du domaine", "image": "img/galerie/entree.webp"},
+  {"nom": "Le salon extérieur et la piscine", "image": "img/galerie/salon-exterieur.webp"},
+  {"nom": "La villa côté piscine", "image": "img/galerie/piscine.webp"},
+  {"nom": "La façade latérale", "image": "img/galerie/facade-laterale.webp"},
+  {"nom": "La villa côté jardin", "image": "img/galerie/facade-jardin.webp"},
+  {"nom": "La villa côté rue", "image": "img/galerie/rue.webp"},
+  {"nom": "Le domaine vu du ciel", "image": "img/galerie/plan-masse.webp"}
+ ],
+ "film": {"video": "video/film.mp4", "affiche": "video/film.webp", "duree": "2 min 24"},
+ "villas": [
+  {"lot": 1, "repere": "N1"}, {"lot": 2, "repere": "N2"}, {"lot": 3, "repere": "N3"}, {"lot": 4, "repere": "N4"},
+  {"lot": 5, "repere": "S1"}, {"lot": 6, "repere": "S2"}, {"lot": 7, "repere": "S3"}, {"lot": 8, "repere": "S4"}
+ ],
+ "numerotation": "Provisoire : lots 1 à 4 au nord de la voie en entrant, 5 à 8 au sud. À remplacer par la numérotation du lotissement.",
+ "geo": {
+  "note": "Emplacement non renseigné : donner le lien Google Maps du terrain pour poser le domaine sur la carte.",
+  "latitude": null,
+  "longitude": null
+ }
+}

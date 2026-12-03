@@ -1,0 +1,26 @@
+{
+  "name": "jardins-assiya",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Les Jardins d’Assiya — maquette 3D du groupement de 8 villas (Tassoultant, Marrakech), suivi de chantier et page admin",
+  "main": "backend/serveur.js",
+  "scripts": {
+    "start": "node backend/serveur.js",
+    "local": "npm install --no-audit --no-fund --prefer-offline && node backend/serveur.js",
+    "test": "node --test \"backend/test/*.test.js\"",
+    "base:copier": "node base-de-donnees/copier.js",
+    "3d": "/Applications/Blender.app/Contents/MacOS/Blender -b --disable-autoexec sources/jardins-assiya.blend --python outils/exporter-blender.py",
+    "three": "node outils/copier-three.js"
+  },
+  "engines": {
+    "node": "26.x"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17",
+    "three": "0.180.0"
+  }
+}

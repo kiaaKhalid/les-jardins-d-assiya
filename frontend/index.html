@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les Jardins d’Assiya — huit villas avec piscine à Tassoultant, Marrakech</title>
+<meta name="description" content="Visite en 3D des Jardins d’Assiya : huit villas contemporaines avec piscine dans un domaine clos, à Tassoultant, Marrakech. Plans, visuels et avancement du chantier villa par villa.">
+<meta name="theme-color" content="#1f1d1a">
+<link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/montserrat-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="vendor/three/three.module.min.js">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body class="intro">
+
+<canvas id="scene" aria-label="Vue en trois dimensions du domaine"></canvas>
+
+<div id="chargement" role="status">
+  <p class="marque">Les Jardins <em>d’Assiya</em></p>
+  <div class="jauge"><i id="jauge"></i></div>
+  <p id="etape">Chargement du domaine…</p>
+</div>
+
+<header id="barre">
+  <a class="marque" href="./" aria-label="Les Jardins d’Assiya, accueil">Les Jardins <em>d’Assiya</em></a>
+  <nav aria-label="Rubriques">
+    <button type="button" data-feuille="projet">Le projet</button>
+    <button type="button" data-feuille="avancement">Avancement</button>
+    <button type="button" data-feuille="plans">Plans</button>
+    <button type="button" data-feuille="galerie">Galerie</button>
+  </nav>
+  <button type="button" id="ambiance" aria-pressed="false" title="Voir le domaine en fin de journée"><span class="jour">Jour</span><span class="soir">Soir</span></button>
+</header>
+
+<section id="accueil">
+  <p class="sur">Tassoultant · Marrakech</p>
+  <h1>Les Jardins <em>d’Assiya</em></h1>
+  <p class="accroche">Huit villas contemporaines avec piscine, dans un domaine clos.</p>
+  <button type="button" id="explorer" class="plein" disabled>Explorer le domaine</button>
+</section>
+
+<div id="reperes"></div>
+<div id="pieces" aria-hidden="true"></div>
+
+<nav id="vues" aria-label="Points de vue"></nav>
+<p id="aide">Glisser pour tourner · molette ou pincement pour approcher · choisir une villa</p>
+
+<aside id="fiche" hidden aria-labelledby="ficheTitre">
+  <header>
+    <div>
+      <p class="sur" id="ficheSur"></p>
+      <h2 id="ficheTitre" tabindex="-1"></h2>
+    </div>
+    <button type="button" id="fermerFiche" class="rond" aria-label="Revenir au domaine">✕</button>
+  </header>
+  <div class="niveaux" role="group" aria-label="Niveau montré">
+    <button type="button" data-niveau="" aria-pressed="true">Extérieur</button>
+    <button type="button" data-niveau="etage" aria-pressed="false">Étage</button>
+    <button type="button" data-niveau="rdc" aria-pressed="false">Rez-de-chaussée</button>
+  </div>
+  <div id="ficheNiveau" hidden></div>
+  <section class="total" aria-label="Avancement des travaux">
+    <p class="chiffre"><b id="ficheTotal"></b><span>Avancement des travaux</span></p>
+    <div class="prog" aria-hidden="true"><i id="ficheBarre"></i></div>
+    <p class="note" id="ficheDetail"></p>
+  </section>
+  <dl id="ficheVente"></dl>
+  <ol id="postes"></ol>
+  <p class="note" id="ficheNote"></p>
+</aside>
+
+<dialog id="feuille" aria-labelledby="feuilleTitre">
+  <header>
+    <h2 id="feuilleTitre"></h2>
+    <button type="button" class="rond" data-fermer aria-label="Fermer">✕</button>
+  </header>
+  <div id="feuilleCorps"></div>
+</dialog>
+
+<dialog id="visionneuse" aria-labelledby="visTitre">
+  <header>
+    <p id="visTitre"></p>
+    <div class="outils">
+      <button type="button" class="rond" id="visMoins" aria-label="Réduire">−</button>
+      <button type="button" class="rond" id="visPlus" aria-label="Agrandir">+</button>
+      <button type="button" class="rond" data-fermer aria-label="Fermer">✕</button>
+    </div>
+  </header>
+  <div id="visCadre"><img id="visImage" alt=""></div>
+  <footer>
+    <button type="button" class="rond" id="visAvant" aria-label="Image précédente">‹</button>
+    <p id="visRang"></p>
+    <button type="button" class="rond" id="visApres" aria-label="Image suivante">›</button>
+  </footer>
+</dialog>
+
+<noscript><p class="sans-script">Ce site montre le domaine en 3D : il a besoin de JavaScript.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

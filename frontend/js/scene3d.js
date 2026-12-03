@@ -1,0 +1,389 @@
+/* Les Jardins d’Assiya — la scène 3D : modèles exportés de Blender, lumière du ciel, ombres, eau, végétation.
+ * Repère : x le long de la rue, y vers le haut, z en travers (mètres). Voir outils/exporter-blender.py. */
+import * as THREE from '../vendor/three/three.module.min.js';
+import { OrbitControls } from '../vendor/three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from '../vendor/three/addons/loaders/DRACOLoader.js';
+import { EffectComposer } from '../vendor/three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from '../vendor/three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
+import { creerCiel, AMBIANCES } from './ciel.js';
+import { creerMatieres, cloner, retoucher } from './matieres.js';
+
+const CENTRE = new THREE.Vector3(62, 0, 0);          // milieu du domaine
+const RAYON = 118;                                   // tout le domaine tient dans ce rayon
+const VUE_VILLA = { position: [-11, 25, -45], cible: [10.5, 2.5, -5.5] };     // depuis le jardin, par-dessus les palmiers, dans le repère de la villa
+const VUE_COUPE = { position: [10.2, 47, -15.5], cible: [10.2, 2, -5.6] };   // presque à la verticale, pour lire le plan
+const doux = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+
+// tirage reproductible : les mêmes plantes ont les mêmes teintes à chaque visite
+function tirage(graine) { let s = graine >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+
+export async function creerScene(canvas, donnees, { progres = () => {}, coupes = { rdc: 3.7, etage: 7.5 } } = {}) {
+  const tactile = matchMedia('(pointer: coarse)').matches;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.NeutralToneMapping;      // garde les teintes du projet (le filmique les délave)
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;               // rien ne bouge : les ombres se calculent à la demande
+  renderer.localClippingEnabled = true;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.4, 5000);
+  const ciel = creerCiel(renderer);
+  ciel.dome.material.allowOverride = false;            // le ciel garde son dessin dans la passe d'occlusion
+  scene.add(ciel.dome);
+  const matieres = creerMatieres(renderer, ciel.uniformes);
+  scene.fog = new THREE.FogExp2(0xbcd3f2, 0.0017);   // la campagne se fond dans l'horizon
+
+  const soleil = new THREE.DirectionalLight(0xffffff, 3);
+  soleil.castShadow = true;
+  soleil.shadow.mapSize.set(tactile ? 2048 : 4096, tactile ? 2048 : 4096);
+  soleil.shadow.bias = -0.0003;
+  scene.add(soleil, soleil.target);
+  const rebond = new THREE.HemisphereLight(0xfff0d8, 0xd2b890, 0.45);   // lumière renvoyée par les murs clairs et le sol : des ombres chaudes, pas bleues
+  scene.add(rebond);
+  const directionSoleil = new THREE.Vector3();
+  function ombres(centre, rayon) {
+    const c = soleil.shadow.camera;
+    soleil.target.position.copy(centre);
+    soleil.position.copy(centre).addScaledVector(directionSoleil, 400);
+    c.left = c.bottom = -rayon; c.right = c.top = rayon; c.near = 50; c.far = 750;
+    c.updateProjectionMatrix();
+    soleil.shadow.normalBias = rayon / soleil.shadow.mapSize.x * 2.2;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  // ------------------------------------------------------------------ chargement des trois fichiers
+  const draco = new DRACOLoader().setDecoderPath('vendor/three/draco/');
+  const chargeur = new GLTFLoader().setDRACOLoader(draco);
+  const poids = { villa: 0, site: 0, modeles: 0 };
+  const lire = (nom) => chargeur.loadAsync(`modeles/${nom}.glb`, (e) => { if (e.total) { poids[nom] = e.loaded / e.total; progres((poids.villa + poids.site + poids.modeles) / 3); } });
+  const [gVilla, gSite, gModeles] = await Promise.all(['villa', 'site', 'modeles'].map(lire));
+  draco.dispose();
+
+  const maillages = (racine) => { const l = []; racine.updateMatrixWorld(true); racine.traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
+  const ombrer = (o, m) => { o.castShadow = !m.sansOmbre; o.receiveShadow = !m.sansOmbre; };
+
+  // le domaine : rue, trottoirs, entrée, aire de jeux
+  for (const o of maillages(gSite.scene)) { o.material = matieres.pour(o.material); ombrer(o, o.material); }
+  scene.add(gSite.scene);
+
+  // au-delà des murs : un sol de terre jusqu'à l'horizon (le voisinage réel n'est pas connu)
+  const terre = new THREE.Mesh(new THREE.CircleGeometry(4500, 64).rotateX(-Math.PI / 2), matieres.pour({ name: 'Terre_Exterieure' }));
+  { const uv = terre.geometry.attributes.uv, p = terre.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); }
+  terre.position.set(CENTRE.x, -0.06, 0);
+  terre.receiveShadow = true;
+  scene.add(terre);
+
+  // ------------------------------------------------------------------ les huit villas : un seul dessin par matière
+  const VIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+  const villas = donnees.villas.map((v, i) => {
+    const matrice = new THREE.Matrix4().fromArray(v.matrice);
+    const local = (p) => new THREE.Vector3(...p).applyMatrix4(matrice);
+    const milieu = [(donnees.lot.min[0] + donnees.lot.max[0]) / 2, 0, (donnees.lot.min[1] + donnees.lot.max[1]) / 2];
+    return { i, repere: v.repere, matrice, local, centre: local(milieu), repereHaut: local([10.5, 11.2, -5]) };
+  });
+  const partsVilla = maillages(gVilla.scene).map((o) => {
+    const matiere = matieres.pour(o.material);
+    const im = new THREE.InstancedMesh(o.geometry, matiere, villas.length);
+    for (const v of villas) im.setMatrixAt(v.i, v.matrice.clone().multiply(o.matrixWorld));
+    im.computeBoundingSphere();
+    ombrer(im, matiere);
+    scene.add(im);
+    return { im, propre: o.matrixWorld.clone(), matiere };
+  });
+
+  // ------------------------------------------------------------------ végétation et voitures : une instance par plante
+  const hasard = tirage(20261203);
+  const couleur = new THREE.Color();
+  // hors les murs : quelques oliviers, palmiers et touffes posés au hasard — un décor, pas le voisinage réel (non connu)
+  const alentours = {};
+  { const semis = tirage(7), dehors = (x, z) => (x < -44 || x > 158 || Math.abs(z) > 46) && !(x < 0 && Math.abs(z) < 16);
+    for (const [nom, combien, taille] of [['Olivier_31', 22, 1.15], ['Olivier_32', 20, 1.35], ['Palmier_Washingtonia_8m', 14, 1], ['Buisson_Dense_41', 46, 1.9], ['Graminee_51', 110, 1.8]]) {
+      alentours[nom] = [];
+      while (alentours[nom].length < combien) {
+        const x = -250 + 640 * semis(), z = -260 + 520 * semis();
+        if (!dehors(x, z)) continue;
+        const e = taille * (0.75 + 0.6 * semis());
+        alentours[nom].push(new THREE.Matrix4().compose(new THREE.Vector3(x, -0.05, z), new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, semis() * 6.283), new THREE.Vector3(e, e, e)));
+      }
+    } }
+  let plantes = 0;
+  for (const noeud of gModeles.scene.children) {
+    const nom = noeud.name;
+    const poses = (donnees.plantesSite[nom] || []).map((m) => new THREE.Matrix4().fromArray(m)).concat(alentours[nom] || []);
+    for (const m of donnees.plantesVilla[nom] || []) for (const v of villas) poses.push(v.matrice.clone().multiply(new THREE.Matrix4().fromArray(m)));
+    if (!poses.length) continue;
+    plantes += poses.length;
+    const teintes = poses.map(() => [hasard(), hasard()]);
+    for (const o of maillages(noeud)) {
+      const matiere = matieres.pour(o.material);
+      const im = new THREE.InstancedMesh(o.geometry, matiere, poses.length);
+      poses.forEach((m, k) => {
+        im.setMatrixAt(k, m);
+        const [t, u] = teintes[k];
+        if (matiere.teintes) couleur.copy(matiere.teintes[0]).lerp(matiere.teintes[1], 0.25 + 0.6 * t).multiplyScalar(0.9 + 0.25 * u);
+        else couleur.setScalar(0.88 + 0.2 * t);
+        im.setColorAt(k, couleur);
+      });
+      im.computeBoundingSphere();
+      ombrer(im, matiere);
+      scene.add(im);
+    }
+  }
+
+  // ------------------------------------------------------------------ rendu : occlusion ambiante, halo des lumières, tons filmiques
+  const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: tactile ? 2 : 4 });
+  const composer = new EffectComposer(renderer, cible);
+  composer.addPass(new RenderPass(scene, camera));
+  const gtao = tactile ? null : new GTAOPass(scene, camera, 1, 1);
+  if (gtao) {
+    gtao.updateGtaoMaterial({ radius: 0.75, distanceExponent: 1.2, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 12 });
+    gtao.blendIntensity = 0.95;
+    composer.addPass(gtao);
+  }
+  const halo = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.55, 1.0);
+  composer.addPass(halo);
+  composer.addPass(new OutputPass());
+
+  let ratio = Math.min(devicePixelRatio || 1, tactile ? 1.5 : 2);
+  function taille() {
+    const l = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    renderer.setPixelRatio(ratio); renderer.setSize(l, h, false);
+    composer.setPixelRatio(ratio); composer.setSize(l, h);
+    camera.aspect = l / h; camera.updateProjectionMatrix();
+    decaler();
+  }
+  function decaler() {
+    const l = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    if (marge.x || marge.y) camera.setViewOffset(l, h, marge.x, marge.y, l, h); else camera.clearViewOffset();
+  }
+  new ResizeObserver(taille).observe(canvas);
+
+  // ------------------------------------------------------------------ ambiances : jour, soir
+  const etat = {};
+  const CLES = ['zenith', 'horizon', 'sol', 'couleurSoleil', 'soleil'];
+  const valeurs = (nom) => ({ ...AMBIANCES[nom], soleil: AMBIANCES[nom].soleil || donnees.soleil });
+  function appliquer() {
+    const u = ciel.uniformes;
+    u.uZenith.value.setRGB(...etat.zenith); u.uHorizon.value.setRGB(...etat.horizon); u.uSol.value.setRGB(...etat.sol);
+    u.uCouleurSoleil.value.setRGB(...etat.couleurSoleil); u.uNuages.value = etat.nuages;
+    directionSoleil.set(...etat.soleil).normalize(); u.uSoleil.value.copy(directionSoleil);
+    soleil.color.setRGB(...etat.couleurSoleil); soleil.intensity = etat.intensiteSoleil;
+    scene.fog.color.setRGB(...etat.horizon);          // la brume a la teinte de l'horizon : le sol lointain s'y fond sans couture
+    renderer.toneMappingExposure = etat.exposition;
+    scene.environmentIntensity = etat.ambiance * 0.85; rebond.intensity = 0.5 * etat.ambiance * (1 - 0.6 * etat.lueur);
+    halo.strength = 0.12 + 0.3 * etat.lueur;
+    matieres.reglerLueur(etat.lueur);
+    for (const [o, c] of clips) if (o.reglerLueur) c.emissiveIntensity = o.emissiveIntensity;
+  }
+  function eclairer() { scene.environment = ciel.ambiante(); ombres(foyer.centre, foyer.rayon); }
+  const foyer = { centre: CENTRE.clone(), rayon: RAYON };
+  const clips = new Map();
+  let fondu = null, ambianceActive = 'jour';
+  function ambiance(nom, duree = 1.4) {
+    ambianceActive = nom;
+    const a = { ...etat }, b = valeurs(nom);
+    fondu = { a, b, t: 0, duree, pas: 0 };
+    if (!duree) { Object.assign(etat, structuredClone(b)); appliquer(); eclairer(); fondu = null; }
+  }
+  Object.assign(etat, structuredClone(valeurs('jour')));
+
+  // ------------------------------------------------------------------ caméra : orbite libre et trajets doux
+  const controles = new OrbitControls(camera, canvas);
+  Object.assign(controles, { enableDamping: true, dampingFactor: 0.07, maxPolarAngle: Math.PI * 0.492, minDistance: 3, maxDistance: 420, zoomSpeed: 0.8, rotateSpeed: 0.55, enabled: false });
+  let trajet = null, ronde = true;
+  const fovPour = (fov) => {        // les vues sont réglées pour un écran 16:9 : sur un écran étroit, on garde la même largeur de champ
+    const h = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) * 16 / 9);
+    return Math.min(78, Math.max(fov, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(h / 2) / camera.aspect))));
+  };
+  function aller(position, cibleVue, fov = 40, duree = 1.8) {
+    ronde = false;
+    const p = new THREE.Vector3(...position), c = new THREE.Vector3(...cibleVue);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) duree = 0;
+    trajet = { p0: camera.position.clone(), c0: controles.target.clone(), f0: camera.fov, p, c, f: fovPour(fov), t: 0, duree };
+    if (!duree) avancerTrajet(1);
+  }
+  function avancerTrajet(dt) {
+    const j = trajet;
+    j.t = j.duree ? Math.min(1, j.t + dt / j.duree) : 1;
+    const k = doux(j.t);
+    camera.position.lerpVectors(j.p0, j.p, k);
+    camera.position.y += Math.sin(Math.PI * k) * Math.min(18, j.p0.distanceTo(j.p) * 0.08);   // le trajet s'élève un peu : on survole au lieu de traverser
+    controles.target.lerpVectors(j.c0, j.c, k);
+    camera.fov = j.f0 + (j.f - j.f0) * k; camera.updateProjectionMatrix();
+    if (j.t >= 1) trajet = null;
+  }
+  const vues = Object.fromEntries(donnees.vues.map((v) => [v.nom, v]));
+  const allerVue = (nom, duree) => { const v = vues[nom]; if (v) aller(v.position, v.cible, v.fov, duree); };
+
+  // ------------------------------------------------------------------ une villa : survol, choix, coupe par niveau
+  const zones = villas.map((v) => {
+    const { min, max } = donnees.lot, z = new THREE.Mesh(new THREE.BoxGeometry(max[0] - min[0], 9, max[1] - min[1]));
+    z.position.set((min[0] + max[0]) / 2, 4.5, (min[1] + max[1]) / 2).applyMatrix4(v.matrice);
+    z.updateMatrixWorld(); z.villa = v;
+    return z;
+  });
+  // liseré du lot survolé ou choisi
+  const contour = (() => {
+    const { min, max } = donnees.lot, e = 0.22, f = new THREE.Shape();
+    f.moveTo(min[0], min[1]); f.lineTo(max[0], min[1]); f.lineTo(max[0], max[1]); f.lineTo(min[0], max[1]); f.closePath();
+    const t = new THREE.Path();
+    t.moveTo(min[0] + e, min[1] + e); t.lineTo(min[0] + e, max[1] - e); t.lineTo(max[0] - e, max[1] - e); t.lineTo(max[0] - e, min[1] + e); t.closePath();
+    f.holes.push(t);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(f).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff4dc, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = 5;
+    scene.add(m);
+    return m;
+  })();
+  const poserContour = (v) => { contour.visible = !!v; if (v) { contour.matrix.copy(v.matrice).multiply(new THREE.Matrix4().makeTranslation(0, 0.5, 0)); contour.matrixWorldNeedsUpdate = true; } };
+
+  let choisie = null, survolee = null, niveau = null, copie = null;
+  const plan = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
+  const ecoute = { villa: () => {}, survol: () => {}, image: () => {} };
+  const rayon = new THREE.Raycaster(), souris = new THREE.Vector2();
+  function sous(e) {
+    const r = canvas.getBoundingClientRect();
+    souris.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    rayon.setFromCamera(souris, camera);
+    const t = rayon.intersectObjects(zones, false)[0];
+    return t ? t.object.villa : null;
+  }
+  let appui = null;
+  canvas.addEventListener('pointerdown', (e) => { appui = [e.clientX, e.clientY]; ronde = false; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!controles.enabled || e.pointerType === 'touch') return;
+    const v = sous(e);
+    if (v === survolee) return;
+    survolee = v; canvas.style.cursor = v && v !== choisie ? 'pointer' : '';
+    poserContour(v || choisie); ecoute.survol(v);
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!controles.enabled || !appui || Math.hypot(e.clientX - appui[0], e.clientY - appui[1]) > 6) return;   // un glissement tourne la vue, il ne choisit rien
+    const v = sous(e);
+    if (v && v !== choisie) ecoute.villa(v);
+  });
+
+  function coupe(n) {
+    niveau = n;
+    // la villa choisie quitte le dessin commun : sa copie seule est coupée
+    if (copie) { scene.remove(copie); copie = null; }
+    for (const p of partsVilla) for (const v of villas) p.im.setMatrixAt(v.i, n && v === choisie ? VIDE : v.matrice.clone().multiply(p.propre));
+    for (const p of partsVilla) p.im.instanceMatrix.needsUpdate = true;
+    if (gtao) gtao.normalMaterial.clippingPlanes = n ? [plan] : null;
+    if (n && choisie) {
+      plan.constant = coupes[n];
+      copie = new THREE.Group();
+      copie.matrixAutoUpdate = false; copie.matrix.copy(choisie.matrice); copie.matrixWorldNeedsUpdate = true;
+      for (const p of partsVilla) {
+        if (!clips.has(p.matiere)) {
+          let c = p.matiere;
+          if (!c.isShaderMaterial) {
+            c = cloner(p.matiere);
+            c.clippingPlanes = [plan]; c.clipShadows = true;
+            if (!c.transparent) retoucher(c, 'poche', (s) => {       // l'intérieur des murs coupés : un aplat sombre, comme sur un plan
+              s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if (!gl_FrontFacing) gl_FragColor = vec4(0.035, 0.032, 0.03, 1.0);');
+            });
+          }
+          clips.set(p.matiere, c);
+        }
+        const m = new THREE.Mesh(p.im.geometry, clips.get(p.matiere));
+        m.matrixAutoUpdate = false; m.matrix.copy(p.propre);
+        ombrer(m, p.matiere);
+        copie.add(m);
+      }
+      scene.add(copie);
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Choisit une villa (la caméra s'en approche) ou aucune ; bouger = false laisse la caméra où elle est. */
+  function choisir(v, bouger = true) {
+    if (niveau) coupe(null);
+    choisie = v; poserContour(v);
+    if (!v) {
+      Object.assign(foyer, { centre: CENTRE.clone(), rayon: RAYON });
+      if (bouger) allerVue('Aerienne');
+    } else {
+      Object.assign(foyer, { centre: v.centre.clone(), rayon: 34 });
+      aller(v.local(VUE_VILLA.position).toArray(), v.local(VUE_VILLA.cible).toArray(), 40);
+    }
+    ombres(foyer.centre, foyer.rayon);
+  }
+  function niveauVilla(n) {
+    if (!choisie) return;
+    coupe(n);
+    const vue = n ? VUE_COUPE : VUE_VILLA;
+    aller(choisie.local(vue.position).toArray(), choisie.local(vue.cible).toArray(), n ? 34 : 40, 1.5);
+  }
+
+  // ------------------------------------------------------------------ boucle d'images
+  const horloge = new THREE.Clock();
+  const projete = new THREE.Vector3();
+  /** Position à l'écran (pixels CSS) d'un point de la scène ; null s'il est derrière la caméra. */
+  function ecran(p) {
+    projete.copy(p).project(camera);
+    if (projete.z > 1 || projete.z < -1) return null;
+    return [(projete.x + 1) / 2 * canvas.clientWidth, (1 - projete.y) / 2 * canvas.clientHeight];
+  }
+  let enPause = false, lenteur = 0, images = 0, fenetres = 0, lentes = 0, fige = false;
+  const marge = { droite: 0, bas: 0, x: 0, y: 0 };
+  function image() {
+    const dt = Math.min(horloge.getDelta(), 0.1);
+    if (enPause) return;
+    matieres.temps.value += dt; ciel.uniformes.uTemps.value += dt;
+    if (fondu) {
+      const f = fondu; f.t = Math.min(1, f.t + dt / f.duree);
+      const k = doux(f.t);
+      for (const c of Object.keys(f.b)) {
+        if (CLES.includes(c)) etat[c] = f.a[c].map((x, i) => x + (f.b[c][i] - x) * k);
+        else if (typeof f.b[c] === 'number') etat[c] = f.a[c] + (f.b[c] - f.a[c]) * k;
+      }
+      appliquer();
+      if (f.t >= 1 || ++f.pas % 8 === 0) eclairer();    // la lumière ambiante suit le ciel, par paliers
+      if (f.t >= 1) fondu = null;
+    }
+    if (trajet) avancerTrajet(dt);
+    else if (ronde) { camera.position.sub(CENTRE).applyAxisAngle(THREE.Object3D.DEFAULT_UP, dt * 0.018).add(CENTRE); }
+    // la caméra reste au-dessus du sol, mais peut lever les yeux depuis la rue
+    controles.maxPolarAngle = Math.acos(THREE.MathUtils.clamp((0.6 - controles.target.y) / camera.position.distanceTo(controles.target), -1, 0.1));
+    controles.update();
+    // la fiche d'une villa couvre un bord de l'écran : la vue se décale pour garder la villa au milieu du reste
+    if (Math.abs(marge.droite / 2 - marge.x) + Math.abs(marge.bas / 2 - marge.y) > 0.5) {
+      marge.x += (marge.droite / 2 - marge.x) * Math.min(1, dt * 5); marge.y += (marge.bas / 2 - marge.y) * Math.min(1, dt * 5);
+      decaler();
+    }
+    composer.render(dt);
+    ecoute.image();
+    // écran trop lent : on baisse la finesse plutôt que la fluidité
+    lenteur += dt; images++;
+    if (images === 45) {   // trois mesures lentes de suite ; les premières images compilent les shaders et ne comptent pas
+      lentes = ++fenetres > 4 && lenteur / images > 1 / 30 ? lentes + 1 : 0;
+      if (lentes >= 3 && ratio > 1 && !fige) { ratio = Math.max(1, ratio - 0.25); lentes = 0; taille(); }
+      lenteur = images = 0;
+    }
+  }
+
+  // premier affichage : la vue d'ensemble, de jour
+  taille();
+  appliquer(); eclairer();
+  { const v = vues.Aerienne; camera.position.set(...v.position); controles.target.set(...v.cible); camera.fov = fovPour(v.fov); camera.updateProjectionMatrix(); }
+  renderer.setAnimationLoop(image);
+
+  return {
+    villas, plantes, vues: donnees.vues.map((v) => v.nom),
+    allerVue, choisir, niveauVilla, ecran,
+    survoler: (v) => poserContour(v || choisie),
+    ambiance, ambianceActive: () => ambianceActive,
+    explorer(oui) { controles.enabled = oui; if (oui) ronde = false; },
+    pause(oui) { enPause = oui; },
+    sur(evenement, fn) { ecoute[evenement] = fn; },
+    altitude: () => camera.position.y,
+    marges(droite, bas) { marge.droite = droite; marge.bas = bas; },
+    interne: { scene, renderer, camera, soleil, gtao, halo, composer, partsVilla, clips, plan, controles, etat, appliquer, eclairer, finesse(r) { ratio = r; fige = true; taille(); }, ratio: () => ratio },   // pour régler la scène depuis la console
+  };
+}

@@ -1,0 +1,13 @@
+{
+  // Aperçu dans l'application Claude (menu « Dev servers » du volet Navigateur) :
+  // site, API et base embarquée sur http://localhost:3058 ; admin sur /admin.
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "jardins-assiya",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "local"],
+      "port": 3058
+    }
+  ]
+}
