@@ -342,7 +342,7 @@ export function creerMatieres(renderer, cielUniformes) {
     Bois_Deck: () => texturee('deck', { roughness: 0.7, bumpScale: 2 }),
     Bois_Pin_Jeux: () => texturee('bois', { roughness: 0.7, color: lin(1.25, 1.2, 1.05) }),
     Alu_Noir_RAL7016: () => pbr({ color: 0x383e42, roughness: 0.42, metalness: 0.75 }),
-    Bronze_Portique: () => pbr({ color: lin(0.22, 0.14, 0.08), roughness: 0.42, metalness: 0.7 }),
+    Bronze_Portique: () => pbr({ color: lin(0.075, 0.055, 0.042), roughness: 0.42, metalness: 0.7 }),   // bronze foncé du rendu de l’entrée (v16.59)
     Dallage_Ext: () => varier(texturee('dalle', { roughness: 0.78, bumpScale: 1.2 }), 0.05, 0.09),
     Plage_Travertin: () => texturee('dalle', { roughness: 0.6, bumpScale: 1.2, color: lin(1.04, 1.03, 1.0) }),
     Pave_Trottoir: () => varier(texturee('pave', { roughness: 0.86, bumpScale: 1.6 }), 0.07, 0.07),

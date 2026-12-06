@@ -226,7 +226,8 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   let trajet = null, ronde = true;
   const fovPour = (fov) => {        // les vues sont réglées pour un écran 16:9 : sur un écran étroit, on garde la même largeur de champ
     const h = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) * 16 / 9);
-    return Math.min(78, Math.max(fov, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(h / 2) / camera.aspect))));
+    // le plafond de 78° évite la déformation sur écran étroit ; une vue réglée plus large (l'entrée, grand angle du rendu) garde le sien
+    return Math.min(Math.max(78, fov), Math.max(fov, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(h / 2) / camera.aspect))));
   };
   function aller(position, cibleVue, fov = 40, duree = 1.8) {
     ronde = false;
