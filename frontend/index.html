@@ -10,19 +10,21 @@
 <link rel="preload" href="fonts/montserrat-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="vendor/three/three.module.min.js">
 <link rel="stylesheet" href="css/site.css">
+<link rel="icon" href="img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 </head>
 <body class="intro">
 
 <canvas id="scene" aria-label="Vue en trois dimensions du domaine"></canvas>
 
 <div id="chargement" role="status">
-  <p class="marque">Les Jardins <em>d’Assiya</em></p>
+  <img class="logo" src="img/logo-clair.png" alt="Les Jardins d’Assiya" width="1050" height="793">
   <div class="jauge"><i id="jauge"></i></div>
   <p id="etape">Chargement du domaine…</p>
 </div>
 
 <header id="barre">
-  <a class="marque" href="./" aria-label="Les Jardins d’Assiya, accueil">Les Jardins <em>d’Assiya</em></a>
+  <a class="marque" href="./" aria-label="Les Jardins d’Assiya, accueil"><img src="img/symbole-clair.png" alt="" width="492" height="412">Les Jardins <em>d’Assiya</em></a>
   <nav aria-label="Rubriques">
     <button type="button" data-feuille="projet">Le projet</button>
     <button type="button" data-feuille="avancement">Avancement</button>
