@@ -282,7 +282,17 @@ export function creerMatieres(renderer, cielUniformes) {
   const eau = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { ...cielUniformes, uTempsEau: temps, uLueur: lueur },
-    vertexShader: 'varying vec3 vMonde; varying vec3 vNormale; void main() { vec4 m = modelMatrix * vec4(position, 1.0); vMonde = m.xyz; vNormale = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * m; }',
+    // Les huit piscines sont les copies d'un seul maillage : sans instanceMatrix, toutes tombaient au même endroit,
+    // hors des bassins, et le bassin montrait le gazon. Copie seule (villa coupée) : instanceMatrix n'existe pas.
+    vertexShader: /* glsl */`varying vec3 vMonde; varying vec3 vNormale;
+      void main() {
+        mat4 place = modelMatrix;
+        #ifdef USE_INSTANCING
+          place = place * instanceMatrix;
+        #endif
+        vec4 m = place * vec4(position, 1.0); vMonde = m.xyz; vNormale = normalize(mat3(place) * normal);
+        gl_Position = projectionMatrix * viewMatrix * m;
+      }`,
     fragmentShader: /* glsl */`${CIEL_GLSL}
       uniform float uTempsEau; uniform float uLueur;
       varying vec3 vMonde; varying vec3 vNormale;
