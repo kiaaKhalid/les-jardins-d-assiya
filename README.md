@@ -92,8 +92,10 @@ Elle est faite par le propriétaire du projet, comme pour Little Mountain :
 
 - **Serveur** (Heroku) : `Procfile` fourni. Config Vars : `JA_ADMIN_PASSWORD`, `JA_SESSION_SECRET`, `DATABASE_URL`,
   et `JA_ORIGINES` / `JA_PROXIES=2` si le site passe par Vercel. Détail en tête de `backend/serveur.js`.
-- **Site** (Vercel, dossier `frontend/`) : dans `frontend/vercel.json`, remplacer `ADRESSE-DE-L-APP-HEROKU` par
-  l'adresse de l'app.
+- **Site** (Vercel, dossier `frontend/`, sans construction : Framework « Other », Output Directory `.`). Il part
+  aujourd'hui seul, sans serveur. Quand le serveur sera en ligne, ajouter dans `frontend/vercel.json` la réécriture
+  de `/api/:chemin*` vers `https://<app-heroku>.herokuapp.com/api/:chemin*` — jamais vers une adresse provisoire :
+  quiconque créerait une app Heroku sous ce nom fournirait les données du site.
 - **Base** : voir `base-de-donnees/README.md`.
 
 Sans serveur, le site reste utilisable : il affiche `frontend/data/avancement.json`.
