@@ -53,7 +53,9 @@ body.sans-3d #chargement .jauge { display: none; }
 #barre > * { pointer-events: auto; }
 #barre .marque { margin-right: auto; display: inline-flex; align-items: center; gap: 10px; text-shadow: 0 1px 14px rgb(20 14 6 / .55); }
 #barre .marque img { height: 38px; width: auto; filter: drop-shadow(0 1px 8px rgb(20 14 6 / .55)); }   /* le symbole du logo ; le nom reste en texte, lisible à cette taille */
-body:not(.pret):not(.sans-3d) #barre .marque { visibility: hidden; }
+/* rien du bandeau (nom, rubriques, jour/soir) pendant le chargement : il apparaît avec le domaine */
+body:not(.pret):not(.sans-3d) #barre { visibility: hidden; opacity: 0; }
+body.pret #barre, body.sans-3d #barre { opacity: 1; transition: opacity .7s ease .4s; }
 #barre nav, #ambiance, #vues { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgb(247 242 232 / .94); box-shadow: var(--ombre); }
 #barre nav button, #vues button { padding: 8px 15px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; transition: background .2s; }
 #barre nav button:hover, #vues button:hover { background: var(--papier-2); }
