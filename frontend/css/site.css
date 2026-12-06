@@ -45,7 +45,7 @@ em { font-style: italic; }
 #chargement .logo { display: block; width: clamp(200px, 30vw, 340px); height: auto; }
 #chargement p:last-child { font-size: 13px; font-weight: 400; color: #b9ae9c; max-width: 34ch; }
 .jauge { width: min(260px, 60vw); height: 2px; background: rgb(247 242 232 / .18); }
-.jauge i { display: block; height: 100%; width: 0; background: var(--papier); transition: width .3s; }
+.jauge i { display: block; height: 100%; width: 0; background: var(--papier); }   /* animée en JS (app.js), sans transition qui la retarderait */
 body.pret #chargement { opacity: 0; visibility: hidden; }
 body.sans-3d #chargement .jauge { display: none; }
 

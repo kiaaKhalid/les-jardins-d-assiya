@@ -380,9 +380,19 @@ $('#ambiance').addEventListener('click', (e) => {
   document.body.classList.toggle('soir', soir);
 });
 
+// The gauge eases towards the latest reported progress and never goes back, so it fills from 0 to 100 % without jumps.
+const jauge = { cible: 0, affiche: 0, fini: null };
+const finJauge = new Promise((r) => { jauge.fini = r; });
+(function avancerJauge() {
+  jauge.affiche += (jauge.cible - jauge.affiche) * 0.12;
+  if (jauge.cible - jauge.affiche < 0.002) jauge.affiche = jauge.cible;
+  $('#jauge').style.width = `${(jauge.affiche * 100).toFixed(1)}%`;
+  if (jauge.affiche < 1) requestAnimationFrame(avancerJauge); else jauge.fini();
+})();
+
 try {
   scene = await creerScene($('#scene'), S, {
-    progres: (k) => { $('#jauge').style.width = `${Math.round(k * 100)}%`; },
+    progres: (k) => { jauge.cible = Math.max(jauge.cible, Math.min(k, 1)); },
     coupes: Object.fromEntries(P.villa.niveaux.map((n) => [n.id, n.coupe])),
     proches: V ? V.proches : {},
   });
@@ -397,6 +407,8 @@ try {
     $('#vues').appendChild(b);
   }
   $('#explorer').disabled = false;
+  jauge.cible = 1;
+  await finJauge;
   document.body.classList.add('pret');
   $('#chargement').addEventListener('transitionend', () => $('#chargement').remove(), { once: true });
   rafraichir();

@@ -204,6 +204,9 @@ for o in bpy.data.objects:
         scene["pieces"].append({"nom": o.name[2:], "plafond": point(o.matrix_world.translation)})
 scene["vues"].sort(key=lambda v: v["nom"])
 scene["pieces"].sort(key=lambda p: p["nom"])
+# The loading gauge needs each file's size: behind a compressing CDN (Vercel serves .glb as brotli) the
+# browser gets no Content-Length, so the download progress events carry no total.
+scene["octets"] = {n: os.path.getsize(os.path.join(MODELES, n + ".glb")) for n in ("villa", "site", "modeles")}
 with open(DONNEES, "w", encoding="utf-8") as f:
     json.dump(scene, f, ensure_ascii=False, separators=(",", ":"))
 print("SCENE", {k: (len(v) if hasattr(v, "__len__") else v) for k, v in scene.items()},

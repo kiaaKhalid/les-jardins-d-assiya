@@ -59,9 +59,20 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   // ------------------------------------------------------------------ chargement des trois fichiers
   const draco = new DRACOLoader().setDecoderPath('vendor/three/draco/');
   const chargeur = new GLTFLoader().setDRACOLoader(draco);
-  const poids = { villa: 0, site: 0, modeles: 0 };
-  const lire = (nom) => chargeur.loadAsync(`modeles/${nom}.glb`, (e) => { if (e.total) { poids[nom] = e.loaded / e.total; progres((poids.villa + poids.site + poids.modeles) / 3); } });
-  const [gVilla, gSite, gModeles] = await Promise.all(['villa', 'site', 'modeles'].map(lire));
+  // Download fills 90 % of the gauge, weighted by file size; the rest covers building the scene.
+  // Behind a compressing CDN e.total is 0, so the sizes written by the exporter stand in for it.
+  const NOMS = ['villa', 'site', 'modeles'];
+  const attendu = Object.fromEntries(NOMS.map((n) => [n, donnees.octets?.[n] || 1]));
+  const totalAttendu = NOMS.reduce((s, n) => s + attendu[n], 0);
+  const recu = { villa: 0, site: 0, modeles: 0 };
+  const signaler = () => progres(0.9 * NOMS.reduce((s, n) => s + recu[n] * attendu[n], 0) / totalAttendu);
+  const lire = (nom) => chargeur.loadAsync(`modeles/${nom}.glb`, (e) => {
+    const total = e.total || donnees.octets?.[nom];
+    if (total) { recu[nom] = Math.min(e.loaded / total, 0.98); signaler(); }
+  }).then((gltf) => { recu[nom] = 1; signaler(); return gltf; });
+  const [gVilla, gSite, gModeles] = await Promise.all(NOMS.map(lire));
+  progres(0.94);
+  await new Promise(requestAnimationFrame);   // let the gauge paint before the synchronous build below
   draco.dispose();
 
   const maillages = (racine) => { const l = []; racine.updateMatrixWorld(true); racine.traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
