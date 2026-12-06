@@ -84,20 +84,33 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
 
   // ------------------------------------------------------------------ les huit villas : un seul dessin par matière
   const VIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+  // La rangée sud est le miroir de la rangée nord (chaque parking face à celui d'en face). Three.js ne retourne les faces
+  // que pour un objet entier, d'après le signe de sa matrice, jamais copie par copie : les villas en miroir ont donc leur
+  // propre dessin, posé dans un repère retourné, où chaque copie redevient une villa droite.
+  const RETOURNE = new THREE.Matrix4().makeScale(1, 1, -1);
   const villas = donnees.villas.map((v, i) => {
     const matrice = new THREE.Matrix4().fromArray(v.matrice);
     const local = (p) => new THREE.Vector3(...p).applyMatrix4(matrice);
     const milieu = [(donnees.lot.min[0] + donnees.lot.max[0]) / 2, 0, (donnees.lot.min[1] + donnees.lot.max[1]) / 2];
-    return { i, repere: v.repere, matrice, local, centre: local(milieu), repereHaut: local([10.5, 11.2, -5]) };
+    return { i, repere: v.repere, matrice, miroir: matrice.determinant() < 0, local, centre: local(milieu), repereHaut: local([10.5, 11.2, -5]) };
   });
+  const groupes = [false, true].map((miroir) => villas.filter((v) => v.miroir === miroir)).filter((liste) => liste.length);
+  groupes.forEach((liste, g) => liste.forEach((v, k) => Object.assign(v, { g, k })));
+  /** Pose la villa v (ou la retire, pose = VIDE) dans le dessin d'une matière. */
+  const placer = (p, v, pose) => p.ims[v.g].setMatrixAt(v.k, pose === VIDE ? VIDE : (v.miroir ? RETOURNE.clone().multiply(pose) : pose.clone()).multiply(p.propre));
   const partsVilla = maillages(gVilla.scene).map((o) => {
     const matiere = matieres.pour(o.material);
-    const im = new THREE.InstancedMesh(o.geometry, matiere, villas.length);
-    for (const v of villas) im.setMatrixAt(v.i, v.matrice.clone().multiply(o.matrixWorld));
-    im.computeBoundingSphere();
-    ombrer(im, matiere);
-    scene.add(im);
-    return { im, propre: o.matrixWorld.clone(), matiere };
+    const ims = groupes.map((liste) => {
+      const im = new THREE.InstancedMesh(o.geometry, matiere, liste.length);
+      if (liste[0].miroir) { im.matrixAutoUpdate = false; im.matrix.copy(RETOURNE); im.matrixWorldNeedsUpdate = true; }
+      ombrer(im, matiere);
+      scene.add(im);
+      return im;
+    });
+    const p = { ims, geometrie: o.geometry, propre: o.matrixWorld.clone(), matiere };
+    for (const v of villas) placer(p, v, v.matrice);
+    for (const im of ims) im.computeBoundingSphere();
+    return p;
   });
 
   // ------------------------------------------------------------------ végétation et voitures : une instance par plante
@@ -123,7 +136,8 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
   for (const noeud of gModeles.scene.children) {
     const nom = noeud.name;
     const poses = (donnees.plantesSite[nom] || []).map((m) => new THREE.Matrix4().fromArray(m)).concat(alentours[nom] || []);
-    for (const m of donnees.plantesVilla[nom] || []) for (const v of villas) poses.push(v.matrice.clone().multiply(new THREE.Matrix4().fromArray(m)));
+    // dans une villa en miroir, la plante est retournée sur place : à sa position, mais droite (faces dans le bon sens)
+    for (const m of donnees.plantesVilla[nom] || []) for (const v of villas) poses.push(v.matrice.clone().multiply(new THREE.Matrix4().fromArray(m)).multiply(v.miroir ? RETOURNE : new THREE.Matrix4()));
     if (!poses.length) continue;
     plantes += poses.length;
     const teintes = poses.map(() => [hasard(), hasard()]);
@@ -343,8 +357,8 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
     niveau = n;
     // la villa choisie quitte le dessin commun : sa copie seule est coupée
     if (copie) { scene.remove(copie); copie = null; }
-    for (const p of partsVilla) for (const v of villas) p.im.setMatrixAt(v.i, n && v === choisie ? VIDE : v.matrice.clone().multiply(p.propre));
-    for (const p of partsVilla) p.im.instanceMatrix.needsUpdate = true;
+    for (const p of partsVilla) for (const v of villas) placer(p, v, n && v === choisie ? VIDE : v.matrice);
+    for (const p of partsVilla) for (const im of p.ims) im.instanceMatrix.needsUpdate = true;
     if (gtao) gtao.normalMaterial.clippingPlanes = n ? [plan] : null;
     if (n && choisie) {
       plan.constant = coupes[n];
@@ -362,7 +376,7 @@ export async function creerScene(canvas, donnees, { progres = () => {}, coupes =
           }
           clips.set(p.matiere, c);
         }
-        const m = new THREE.Mesh(p.im.geometry, clips.get(p.matiere));
+        const m = new THREE.Mesh(p.geometrie, clips.get(p.matiere));
         m.matrixAutoUpdate = false; m.matrix.copy(p.propre);
         ombrer(m, p.matiere);
         copie.add(m);
